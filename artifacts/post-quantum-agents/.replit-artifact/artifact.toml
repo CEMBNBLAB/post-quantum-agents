@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Post-Quantum Agents"
+description = "Explains and demonstrates post-quantum (ML-DSA) authorized agents across Solana, BNB Chain and Robinhood Chain."
+version = "1.0.0"
+id = "artifacts/post-quantum-agents"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 21773
+
+[services.development]
+run = "pnpm --filter @workspace/post-quantum-agents run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/post-quantum-agents", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/post-quantum-agents/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21773"
+BASE_PATH = "/"

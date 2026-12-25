@@ -1,0 +1,24 @@
+{
+  "name": "pq-agent-account",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify": "node verify-on-testnet.mjs",
+    "deploy:testnet": "node deploy-testnet.mjs",
+    "export": "node export-contract.mjs",
+    "verify:circle": "node verify-circle.mjs",
+    "verify:private": "node verify-private.mjs"
+  },
+  "dependencies": {
+    "@fhevm/solidity": "^0.14.9",
+    "@noble/hashes": "2.5.1",
+    "@noble/post-quantum": "0.8.1",
+    "ethers": "^6.18.0",
+    "solc": "0.8.28"
+  },
+  "devDependencies": {
+    "@tanstack/query-core": "^5.108.10",
+    "@zama-fhe/sdk": "^3.10.0",
+    "viem": "^2.58.15"
+  }
+}

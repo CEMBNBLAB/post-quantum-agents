@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.27;
+
+import {FHE, euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
+import {ZamaConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
+
+/// ERC-7984 confidential token, reduced to what the vault uses.
+interface IConfidentialToken {
+    function confidentialBalanceOf(address account) external view returns (euint64);
+    function confidentialTransfer(address to, euint64 amount) external returns (euint64);
+}
+
+/// @title PQAgentPrivateCircle
+/// @notice A shared vault whose balance and payment amounts stay encrypted (Zama FHE, ERC-7984),
+///         and whose payments need ML-DSA-65 signatures from several members (BEP-736 precompile).
+/// @dev UNAUDITED. BSC testnet only. Private: balance and amounts. Public: members, recipients, timing.
+///      Payment authority is post-quantum; the "view keys" that may decrypt are ordinary ECDSA addresses.
+///      Members are fixed at deployment and there is no recovery path.
+contract PQAgentPrivateCircle {
+    address private constant MLDSA65VERIFY = address(0x71);
+    bytes32 public constant DOMAIN = keccak256("PQA_PRIVATE_PAYMENT_V1");
+
+    struct Approval {
+        uint256 member;
+        bytes publicKey;
+        bytes signature;
+    }
+
+    struct Payment {
+        address to;
+        euint64 amount;
+        /// What the token really moved: zero if the vault did not hold enough. Set when sent.
+        euint64 moved;
+    }
+
+    bytes32[] private keys;
+    address[] private viewers;
+    Payment[] private payments;
+    uint256 public threshold;
+    uint256 public nonce;
+    address public token;
+
+    event Prepared(uint256 indexed id, address indexed to);
+    event Paid(uint256 indexed id, address indexed to, uint256 memberMask);
+
+    error UnsupportedChain();
+    error BadMembers();
+    error Expired();
+    error NotEnoughApprovals();
+    error BadMember();
+    error BadSignature();
+    error AlreadySent();
+
+    constructor(bytes32[] memory keyHashes, address[] memory viewKeys, uint256 threshold_, address token_) {
+        if (block.chainid != 97) revert UnsupportedChain();
+        if (
+            keyHashes.length < 2 || keyHashes.length > 5 || viewKeys.length != keyHashes.length
+                || threshold_ < 2 || threshold_ > keyHashes.length
+        ) revert BadMembers();
+        for (uint256 i = 0; i < keyHashes.length; i++) {
+            for (uint256 j = 0; j < i; j++) {
+                if (keyHashes[i] == keyHashes[j]) revert BadMembers();
+            }
+        }
+        FHE.setCoprocessor(ZamaConfig.getCoprocessorConfig());
+        keys = keyHashes;
+        viewers = viewKeys;
+        threshold = threshold_;
+        token = token_;
+    }
+
+    function members() external view returns (bytes32[] memory) {
+        return keys;
+    }
+
+    function viewKeyList() external view returns (address[] memory) {
+        return viewers;
+    }
+
+    function paymentCount() external view returns (uint256) {
+        return payments.length;
+    }
+
+    function payment(uint256 id) external view returns (address to, bytes32 amount, bytes32 moved) {
+        Payment storage p = payments[id];
+        return (p.to, euint64.unwrap(p.amount), euint64.unwrap(p.moved));
+    }
+
+    /// @notice Puts an encrypted amount on chain so members can read it before signing. Moves nothing.
+    function prepare(address to, externalEuint64 encryptedAmount, bytes calldata proof) external returns (uint256 id) {
+        euint64 amount = FHE.fromExternal(encryptedAmount, proof);
+        FHE.allowThis(amount);
+        _share(amount);
+        id = payments.length;
+        payments.push();
+        payments[id].to = to;
+        payments[id].amount = amount;
+        emit Prepared(id, to);
+    }
+
+    function paymentDigest(uint256 id, uint256 deadline) public view returns (bytes32) {
+        Payment storage p = payments[id];
+        return keccak256(
+            abi.encode(DOMAIN, block.chainid, address(this), nonce, id, p.to, euint64.unwrap(p.amount), deadline)
+        );
+    }
+
+    /// @notice Anyone may relay a payment; only enough distinct members can authorise it.
+    function execute(uint256 id, Approval[] calldata approvals, uint256 deadline) external {
+        if (block.timestamp > deadline) revert Expired();
+        if (approvals.length < threshold) revert NotEnoughApprovals();
+        Payment storage p = payments[id];
+        if (FHE.isInitialized(p.moved)) revert AlreadySent();
+
+        bytes32 digest = paymentDigest(id, deadline);
+        uint256 seen;
+        for (uint256 i = 0; i < approvals.length; i++) {
+            Approval calldata a = approvals[i];
+            if (a.member >= keys.length || seen & (1 << a.member) != 0 || keccak256(a.publicKey) != keys[a.member]) {
+                revert BadMember();
+            }
+            seen |= 1 << a.member;
+            (bool ok, bytes memory result) = MLDSA65VERIFY.staticcall(abi.encodePacked(a.publicKey, digest, a.signature));
+            if (!ok || result.length != 32 || abi.decode(result, (uint256)) != 1) revert BadSignature();
+        }
+
+        nonce++;
+        FHE.allowTransient(p.amount, token);
+        euint64 moved = IConfidentialToken(token).confidentialTransfer(p.to, p.amount);
+        p.moved = moved;
+        _share(moved);
+        shareBalance();
+        emit Paid(id, p.to, seen);
+    }
+
+    /// @notice Lets the members decrypt the current balance. Anyone may call it, e.g. after a deposit.
+    function shareBalance() public {
+        euint64 balance = IConfidentialToken(token).confidentialBalanceOf(address(this));
+        if (FHE.isInitialized(balance)) _share(balance);
+    }
+
+    function _share(euint64 value) private {
+        for (uint256 i = 0; i < viewers.length; i++) {
+            FHE.allow(value, viewers[i]);
+        }
+    }
+}

@@ -1,0 +1,51 @@
+import { boolean, integer, pgTable, primaryKey, serial, text, timestamp, unique } from "drizzle-orm/pg-core";
+
+const createdAt = timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+// Public data only: names, public keys and signatures. Member secret keys never leave the browser.
+export const muaCirclesTable = pgTable("mua_circles", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  threshold: integer("threshold").notNull(),
+  vault: text("vault"),
+  private: boolean("private").notNull().default(false),
+  createdAt,
+});
+
+export const muaMembersTable = pgTable(
+  "mua_members",
+  {
+    circleId: text("circle_id").notNull().references(() => muaCirclesTable.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    name: text("name").notNull(),
+    publicKey: text("public_key").notNull(),
+    // Private circles only: the address allowed to decrypt the vault's amounts.
+    viewer: text("viewer"),
+  },
+  (t) => [primaryKey({ columns: [t.circleId, t.position] }), unique("mua_members_key").on(t.circleId, t.publicKey)],
+);
+
+export const muaPaymentsTable = pgTable("mua_payments", {
+  id: serial("id").primaryKey(),
+  circleId: text("circle_id").notNull().references(() => muaCirclesTable.id, { onDelete: "cascade" }),
+  nonce: integer("nonce").notNull(),
+  recipient: text("recipient").notNull(),
+  value: text("value").notNull(),
+  deadline: integer("deadline").notNull(),
+  note: text("note").notNull(),
+  txHash: text("tx_hash"),
+  // Private circles only: the payment id inside the vault and the encrypted amount's handle.
+  ref: integer("ref"),
+  handle: text("handle"),
+  createdAt,
+});
+
+export const muaApprovalsTable = pgTable(
+  "mua_approvals",
+  {
+    paymentId: integer("payment_id").notNull().references(() => muaPaymentsTable.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    signature: text("signature").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.paymentId, t.position] })],
+);

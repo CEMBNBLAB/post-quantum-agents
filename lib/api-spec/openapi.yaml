@@ -1,0 +1,413 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: hub
+    description: QuantumHub
+  - name: health
+    description: Health operations
+  - name: mua
+    description: Mua shared vaults
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /hub/me:
+    get:
+      operationId: getHubSession
+      tags: [hub]
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/HubSession"}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: "#/components/schemas/HubError"}}}}
+  /hub/challenge:
+    post:
+      operationId: createHubChallenge
+      tags: [hub]
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/HubChallenge"}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: "#/components/schemas/HubError"}}}}
+  /hub/login:
+    post:
+      operationId: hubLogin
+      tags: [hub]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/HubLoginInput"}}}}
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/HubSession"}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: "#/components/schemas/HubError"}}}}
+  /hub/logout:
+    post:
+      operationId: hubLogout
+      tags: [hub]
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/HubSession"}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: "#/components/schemas/HubError"}}}}
+  /hub/projects:
+    get:
+      operationId: listHubProjects
+      tags: [hub]
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/HubProjectList"}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: "#/components/schemas/HubError"}}}}
+    post:
+      operationId: createHubProject
+      tags: [hub]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/HubProjectInput"}}}}
+      responses:
+        "201": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/HubProject"}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: "#/components/schemas/HubError"}}}}
+  /hub/projects/{id}:
+    get:
+      operationId: getHubProject
+      tags: [hub]
+      parameters: [{name: id, in: path, required: true, schema: {type: integer}}]
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/HubProjectDetail"}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: "#/components/schemas/HubError"}}}}
+    delete:
+      operationId: deleteHubProject
+      tags: [hub]
+      parameters: [{name: id, in: path, required: true, schema: {type: integer}}]
+      responses:
+        "204": {description: OK}
+        default: {description: Error, content: {application/json: {schema: {$ref: "#/components/schemas/HubError"}}}}
+  /hub/projects/{id}/releases:
+    post:
+      operationId: publishHubRelease
+      tags: [hub]
+      parameters: [{name: id, in: path, required: true, schema: {type: integer}}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/HubReleaseInput"}}}}
+      responses:
+        "201": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/HubRelease"}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: "#/components/schemas/HubError"}}}}
+  /hub/uploads:
+    post:
+      operationId: createHubUpload
+      tags: [hub]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/HubUploadInput"}}}}
+      responses:
+        "200": {description: OK, content: {application/json: {schema: {$ref: "#/components/schemas/HubUpload"}}}}
+        default: {description: Error, content: {application/json: {schema: {$ref: "#/components/schemas/HubError"}}}}
+  /mua/circles:
+    post:
+      operationId: createMuaCircle
+      tags: [mua]
+      summary: Start a circle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MuaCircleInput"}
+      responses:
+        "200":
+          description: The circle
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MuaCircle"}
+  /mua/circles/{circleId}:
+    parameters:
+      - {name: circleId, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: getMuaCircle
+      tags: [mua]
+      summary: Read a circle
+      responses:
+        "200":
+          description: The circle
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MuaCircle"}
+  /mua/circles/{circleId}/members:
+    parameters:
+      - {name: circleId, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: joinMuaCircle
+      tags: [mua]
+      summary: Join before the vault exists
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MuaMemberInput"}
+      responses:
+        "200":
+          description: The circle
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MuaCircle"}
+  /mua/circles/{circleId}/vault:
+    parameters:
+      - {name: circleId, in: path, required: true, schema: {type: string}}
+    put:
+      operationId: setMuaVault
+      tags: [mua]
+      summary: Record the deployed vault, once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MuaVaultInput"}
+      responses:
+        "200":
+          description: The circle
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MuaCircle"}
+  /mua/circles/{circleId}/payments:
+    parameters:
+      - {name: circleId, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: proposeMuaPayment
+      tags: [mua]
+      summary: Propose a payment with the first signature
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MuaPaymentInput"}
+      responses:
+        "200":
+          description: The circle
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MuaCircle"}
+  /mua/circles/{circleId}/payments/{paymentId}/approvals:
+    parameters:
+      - {name: circleId, in: path, required: true, schema: {type: string}}
+      - {name: paymentId, in: path, required: true, schema: {type: integer}}
+    post:
+      operationId: approveMuaPayment
+      tags: [mua]
+      summary: Add a member signature
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MuaApprovalInput"}
+      responses:
+        "200":
+          description: The circle
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MuaCircle"}
+  /mua/circles/{circleId}/payments/{paymentId}/transaction:
+    parameters:
+      - {name: circleId, in: path, required: true, schema: {type: string}}
+      - {name: paymentId, in: path, required: true, schema: {type: integer}}
+    put:
+      operationId: setMuaTransaction
+      tags: [mua]
+      summary: Record the transaction that sent a payment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MuaTransactionInput"}
+      responses:
+        "200":
+          description: The circle
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MuaCircle"}
+components:
+  schemas:
+    HubError:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+    HubAccount:
+      type: object
+      required: [address, username]
+      properties:
+        address: {type: string}
+        username: {type: string}
+    HubSession:
+      type: object
+      required: [account, isAdmin]
+      properties:
+        account: {oneOf: [{$ref: "#/components/schemas/HubAccount"}, {type: "null"}]}
+        isAdmin: {type: boolean}
+    HubChallenge:
+      type: object
+      required: [id, nonce]
+      properties:
+        id: {type: string}
+        nonce: {type: string}
+    HubLoginInput:
+      type: object
+      required: [challengeId, publicKey, signature]
+      properties:
+        challengeId: {type: string, maxLength: 64}
+        publicKey: {type: string, maxLength: 2700}
+        signature: {type: string, maxLength: 4500}
+        username: {type: string, pattern: "^[a-z0-9-]{3,24}$"}
+    HubProject:
+      type: object
+      required: [id, slug, name, description, repoUrl, ownerUsername, ownerAddress, latestVersion, createdAt]
+      properties:
+        id: {type: integer}
+        slug: {type: string}
+        name: {type: string}
+        description: {type: string}
+        repoUrl: {type: string}
+        ownerUsername: {type: string}
+        ownerAddress: {type: string}
+        latestVersion: {type: string}
+        createdAt: {type: string, format: date-time}
+    HubProjectList:
+      type: array
+      items: {$ref: "#/components/schemas/HubProject"}
+    HubProjectInput:
+      type: object
+      required: [slug, name, description, repoUrl]
+      properties:
+        slug: {type: string, pattern: "^[a-z0-9-]{3,40}$"}
+        name: {type: string, minLength: 1, maxLength: 60}
+        description: {type: string, maxLength: 500}
+        repoUrl: {type: string, maxLength: 200}
+    HubRelease:
+      type: object
+      required: [id, version, fileName, size, sha256, signature, createdAt]
+      properties:
+        id: {type: integer}
+        version: {type: string}
+        fileName: {type: string}
+        size: {type: integer}
+        sha256: {type: string}
+        signature: {type: string}
+        createdAt: {type: string, format: date-time}
+    HubProjectDetail:
+      type: object
+      required: [project, ownerPublicKey, releases]
+      properties:
+        project: {$ref: "#/components/schemas/HubProject"}
+        ownerPublicKey: {type: string}
+        releases: {type: array, items: {$ref: "#/components/schemas/HubRelease"}}
+    HubUploadInput:
+      type: object
+      required: [size]
+      properties:
+        size: {type: integer, minimum: 1, maximum: 10485760}
+    HubUpload:
+      type: object
+      required: [uploadUrl, uploadPath]
+      properties:
+        uploadUrl: {type: string}
+        uploadPath: {type: string}
+    HubReleaseInput:
+      type: object
+      required: [version, fileName, uploadPath, sha256, size, signature]
+      properties:
+        version: {type: string, pattern: "^[0-9A-Za-z._-]{1,24}$"}
+        fileName: {type: string, pattern: "^[0-9A-Za-z ._()-]{1,100}$"}
+        uploadPath: {type: string, maxLength: 200}
+        sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        size: {type: integer, minimum: 1, maximum: 10485760}
+        signature: {type: string, maxLength: 4500}
+    MuaMemberInput:
+      type: object
+      required: [name, publicKey]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 32}
+        publicKey: {type: string, maxLength: 2700}
+        viewer: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
+    MuaCircleInput:
+      type: object
+      required: [name, threshold, member]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 32}
+        threshold: {type: integer, minimum: 2, maximum: 5}
+        member: {$ref: "#/components/schemas/MuaMemberInput"}
+        private: {type: boolean}
+    MuaVaultInput:
+      type: object
+      required: [vault]
+      properties:
+        vault: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
+    MuaPaymentInput:
+      type: object
+      required: [nonce, to, value, deadline, note, position, signature]
+      properties:
+        nonce: {type: integer, minimum: 0, maximum: 1000000}
+        to: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
+        value: {type: string, pattern: "^[0-9]{1,30}$"}
+        deadline: {type: integer, minimum: 0, maximum: 2147483647}
+        note: {type: string, maxLength: 120}
+        position: {type: integer, minimum: 0, maximum: 4}
+        signature: {type: string, maxLength: 4500}
+        ref: {type: integer, minimum: 0, maximum: 1000000}
+        handle: {type: string, pattern: "^0x[0-9a-fA-F]{64}$"}
+    MuaApprovalInput:
+      type: object
+      required: [position, signature]
+      properties:
+        position: {type: integer, minimum: 0, maximum: 4}
+        signature: {type: string, maxLength: 4500}
+    MuaTransactionInput:
+      type: object
+      required: [txHash]
+      properties:
+        txHash: {type: string, pattern: "^0x[0-9a-fA-F]{64}$"}
+    MuaMember:
+      type: object
+      required: [position, name, publicKey, viewer]
+      properties:
+        position: {type: integer}
+        name: {type: string}
+        publicKey: {type: string}
+        viewer: {oneOf: [{type: string}, {type: "null"}]}
+    MuaApproval:
+      type: object
+      required: [position, signature]
+      properties:
+        position: {type: integer}
+        signature: {type: string}
+    MuaPayment:
+      type: object
+      required: [id, nonce, to, value, deadline, note, txHash, approvals, ref, handle]
+      properties:
+        id: {type: integer}
+        nonce: {type: integer}
+        to: {type: string}
+        value: {type: string}
+        deadline: {type: integer}
+        note: {type: string}
+        txHash: {oneOf: [{type: string}, {type: "null"}]}
+        approvals: {type: array, items: {$ref: "#/components/schemas/MuaApproval"}}
+        ref: {oneOf: [{type: integer}, {type: "null"}]}
+        handle: {oneOf: [{type: string}, {type: "null"}]}
+    MuaCircle:
+      type: object
+      required: [id, name, threshold, vault, members, payments, private]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        threshold: {type: integer}
+        vault: {oneOf: [{type: string}, {type: "null"}]}
+        members: {type: array, items: {$ref: "#/components/schemas/MuaMember"}}
+        payments: {type: array, items: {$ref: "#/components/schemas/MuaPayment"}}
+        private: {type: boolean}
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
