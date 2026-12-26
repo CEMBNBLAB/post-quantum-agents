@@ -7,6 +7,7 @@
  */
 import type { MuaMember } from './muaMember';
 import type { MuaPayment } from './muaPayment';
+import type { MuaRotation } from './muaRotation';
 
 export interface MuaCircle {
   id: string;
@@ -16,4 +17,5 @@ export interface MuaCircle {
   members: MuaMember[];
   payments: MuaPayment[];
   private: boolean;
+  rotations: MuaRotation[];
 }

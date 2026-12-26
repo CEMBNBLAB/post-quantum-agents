@@ -11,6 +11,7 @@ import { fromBase64 } from '@workspace/hub-protocol';
 import { keyHash } from '@workspace/hub-protocol/circle';
 import { TESTNET } from './account.ts';
 import { ABI, BYTECODE, RUNTIME } from './private-contract.ts';
+import { RUNTIME_V1 } from './private-contract-v1.ts';
 
 /** Zama's test tokens on BSC testnet. Anyone can mint the underlying; both use 6 decimals. */
 export const USDC = '0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC';
@@ -60,7 +61,8 @@ export async function deployPrivateVault(signer: Signer, publicKeys: string[], v
 export async function readPrivateVault(
   provider: Provider, address: string, members: { publicKey: string; viewer: string | null }[], threshold: number, refs: number[],
 ) {
-  if ((await provider.getCode(address)) !== RUNTIME) return { genuine: false as const };
+  const code = await provider.getCode(address);
+  if (code !== RUNTIME && code !== RUNTIME_V1) return { genuine: false as const };
   const vault = new Contract(address, ABI, provider);
   const token = new Contract(CUSDC, ['function confidentialBalanceOf(address) view returns (bytes32)'], provider);
   const [hashes, viewers, onChainThreshold, tokenAddress, nonce, balanceHandle, block, payments] = await Promise.all([
@@ -93,15 +95,19 @@ export async function readPrivateVault(
 }
 
 /** Mints test USDC, wraps it into the vault as confidential USDC and lets the members read the new balance. */
-export async function fundPrivateVault(signer: Signer, address: string, amount: bigint): Promise<void> {
+export async function fundPrivateVault(signer: Signer, address: string, amount: bigint, onStep?: (step: number) => void): Promise<void> {
   const me = await signer.getAddress();
   const usdc = new Contract(USDC, ['function mint(address,uint256)', 'function approve(address,uint256)'], signer);
   const wrapper = new Contract(CUSDC, ['function wrap(address,uint256)'], signer);
   const vault = new Contract(address, ABI, signer);
   const send = async (tx: Promise<{ wait: () => Promise<unknown> }>) => { await (await tx).wait(); };
+  onStep?.(1);
   await send(usdc.getFunction('mint')(me, amount));
+  onStep?.(2);
   await send(usdc.getFunction('approve')(CUSDC, amount));
+  onStep?.(3);
   await send(wrapper.getFunction('wrap')(address, amount));
+  onStep?.(4);
   await send(vault.getFunction('shareBalance')());
 }
 

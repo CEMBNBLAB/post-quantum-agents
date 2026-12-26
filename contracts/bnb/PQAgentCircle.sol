@@ -5,8 +5,8 @@ pragma solidity ^0.8.24;
 /// @notice A shared vault on BNB Smart Chain: a payment needs ML-DSA-65 signatures from several members,
 ///         verified by the BEP-736 precompile (Hooke hard fork).
 /// @dev UNAUDITED reference implementation. Testnet only. Deployable on chain 97 only.
-///      Members are fixed at deployment and there is no recovery path: if fewer than `threshold`
-///      keys remain, the funds are locked.
+///      The number of members is fixed. `threshold` members can replace a key; if fewer than
+///      `threshold` keys remain, the funds are locked.
 contract PQAgentCircle {
     address private constant MLDSA65VERIFY = address(0x71);
     bytes32 public constant DOMAIN = keccak256("PQA_CIRCLE_PAYMENT_V1");
@@ -21,7 +21,10 @@ contract PQAgentCircle {
         bytes signature;
     }
 
+    bytes32 public constant ROTATE_DOMAIN = keccak256("PQA_CIRCLE_ROTATE_V1");
+
     event Paid(uint256 indexed nonce, address indexed to, uint256 value, uint256 memberMask);
+    event Rotated(uint256 indexed nonce, uint256 indexed member, bytes32 keyHash, uint256 memberMask);
 
     error UnsupportedChain();
     error BadMembers();
@@ -65,8 +68,43 @@ contract PQAgentCircle {
         if (approvals.length < threshold) revert NotEnoughApprovals();
 
         uint256 current = nonce;
-        bytes32 digest = paymentDigest(to, value, current, deadline);
-        uint256 seen;
+        uint256 seen = _verify(approvals, paymentDigest(to, value, current, deadline));
+
+        nonce = current + 1;
+        (bool success,) = to.call{value: value}("");
+        if (!success) revert CallFailed();
+        emit Paid(current, to, value, seen);
+    }
+
+    function rotationDigest(uint256 member, bytes32 newKeyHash, uint256 rotationNonce, uint256 deadline)
+        public
+        view
+        returns (bytes32)
+    {
+        return keccak256(abi.encode(ROTATE_DOMAIN, block.chainid, address(this), rotationNonce, member, newKeyHash, deadline));
+    }
+
+    /// @notice Replaces one member's key, lost or exposed, when `threshold` members sign for it.
+    ///         It uses the nonce, so payments signed before the change can no longer be sent.
+    function rotate(Approval[] calldata approvals, uint256 member, bytes32 newKeyHash, uint256 deadline) external {
+        if (block.timestamp > deadline) revert Expired();
+        if (approvals.length < threshold) revert NotEnoughApprovals();
+        _checkNewKey(member, newKeyHash);
+        uint256 current = nonce;
+        uint256 seen = _verify(approvals, rotationDigest(member, newKeyHash, current, deadline));
+        nonce = current + 1;
+        keys[member] = newKeyHash;
+        emit Rotated(current, member, newKeyHash, seen);
+    }
+
+    function _checkNewKey(uint256 member, bytes32 newKeyHash) private view {
+        if (member >= keys.length) revert BadMember();
+        for (uint256 i = 0; i < keys.length; i++) {
+            if (keys[i] == newKeyHash) revert BadMembers();
+        }
+    }
+
+    function _verify(Approval[] calldata approvals, bytes32 digest) private view returns (uint256 seen) {
         for (uint256 i = 0; i < approvals.length; i++) {
             Approval calldata a = approvals[i];
             if (a.member >= keys.length || seen & (1 << a.member) != 0 || keccak256(a.publicKey) != keys[a.member]) {
@@ -76,10 +114,5 @@ contract PQAgentCircle {
             (bool ok, bytes memory result) = MLDSA65VERIFY.staticcall(abi.encodePacked(a.publicKey, digest, a.signature));
             if (!ok || result.length != 32 || abi.decode(result, (uint256)) != 1) revert BadSignature();
         }
-
-        nonce = current + 1;
-        (bool success,) = to.call{value: value}("");
-        if (!success) revert CallFailed();
-        emit Paid(current, to, value, seen);
     }
 }

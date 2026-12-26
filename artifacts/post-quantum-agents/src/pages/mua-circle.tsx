@@ -8,12 +8,16 @@ import {
   useSetMuaTransaction, useSetMuaVault, type MuaCircle, type MuaPayment,
 } from '@workspace/api-client-react';
 import { toBase64 } from '@workspace/hub-protocol';
-import { signPayment } from '@workspace/hub-protocol/circle';
+import { signPayment, verifyPayment } from '@workspace/hub-protocol/circle';
 import { Field } from '@/components/field';
-import { Block, Explorer } from '@/components/mua-shared';
+import { Block, Explorer, TimeLeft } from '@/components/mua-shared';
 import { MuaSays, type MuaMood } from '@/components/mua';
+import { PqCheck, fingerprint } from '@/components/pq-check';
 import { useLang, usePageMeta } from '@/lib/i18n';
-import { downloadKey, ensureSeed, remember, restoreKey, storedName, storedSeed } from '@/lib/mua';
+import { KeyRotation } from '@/components/key-rotation';
+import { Note, noteContext } from '@/components/note';
+import { adoptNextSeed, downloadKey, ensureSeed, nextSeed, remember, restoreKey, storedName, storedSeed } from '@/lib/mua';
+import { canSeal, kemFields, sealNote } from '@/lib/notes';
 import { TESTNET, confirm, testnetProvider } from '@/lib/onchain/account';
 import { deployVault, memberKeys, readVault, sendPayment } from '@/lib/onchain/circle';
 import { testnetSigner } from '@/lib/onchain/signer';
@@ -57,10 +61,16 @@ export default function MuaCirclePage() {
   const approve = useApproveMuaPayment();
   const setTransaction = useSetMuaTransaction();
 
-  const [seed, setSeed] = useState(storedSeed);
+  const [seed, setSeed] = useState(() => storedSeed(id));
   const keys = useMemo(() => (seed ? memberKeys(seed) : null), [seed]);
   const publicKey = useMemo(() => (keys ? toBase64(keys.publicKey) : null), [keys]);
   const me = circle?.members.find((m) => m.publicKey === publicKey);
+
+  // Once the circle lists the key this browser was waiting on, start using it.
+  useEffect(() => {
+    const next = nextSeed(id);
+    if (next && circle?.members.some((m) => m.publicKey === toBase64(memberKeys(next).publicKey))) setSeed(adoptNextSeed(id));
+  }, [id, circle?.members]);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +83,7 @@ export default function MuaCirclePage() {
 
   const publicKeys = circle?.members.map((m) => m.publicKey) ?? [];
   const vaultQuery = useQuery({
-    queryKey: ['mua-vault', circle?.vault, publicKeys.length],
+    queryKey: ['mua-vault', circle?.vault, publicKeys.join()],
     queryFn: () => readVault(reader, circle!.vault!, publicKeys, circle!.threshold),
     enabled: !!circle?.vault && !circle.private,
     refetchInterval: 8000,
@@ -116,19 +126,19 @@ export default function MuaCirclePage() {
     const name = form.name.trim();
     if (!name) return setError(t('Enter your name.', 'Adını yaz.'));
     void run(async () => {
-      const own = ensureSeed();
+      const own = ensureSeed(id);
       setSeed(own);
       const viewer = circle.private ? (await import('@/lib/onchain/private')).viewAddress(own) : undefined;
-      update(await join.mutateAsync({ circleId: id, data: { name, publicKey: toBase64(memberKeys(own).publicKey), viewer } }));
+      update(await join.mutateAsync({ circleId: id, data: { name, publicKey: toBase64(memberKeys(own).publicKey), viewer, ...kemFields(own) } }));
       remember(circle, name);
     });
   };
 
   const restore = async (file: File | undefined) => {
     if (!file) return;
-    if (storedSeed() && !window.confirm(t('Replace the Mua key in this browser? Download it first if another circle uses it.', 'Bu tarayıcıdaki Mua anahtarı değiştirilsin mi? Başka kasada kullanıyorsan önce indir.'))) return;
+    if (storedSeed(id) && !window.confirm(t('Replace the key this browser uses for this circle? Download the current one first.', 'Bu tarayıcının bu kasa için kullandığı anahtar değiştirilsin mi? Önce mevcut olanı indir.'))) return;
     try {
-      setSeed(restoreKey(await file.text()));
+      setSeed(restoreKey(await file.text(), id));
       setError(null);
     } catch {
       setError(t('That file is not a Mua key.', 'Bu dosya bir Mua anahtarı değil.'));
@@ -187,7 +197,9 @@ export default function MuaCirclePage() {
     void run(async () => {
       const payment = { nonce: vault.nonce, to: getAddress(form.to.trim()), value: value.toString(), deadline: vault.now + DAY };
       const signature = toBase64(signPayment(keys.secretKey, { vault: circle.vault!, ...payment }));
-      update(await propose.mutateAsync({ circleId: id, data: { ...payment, note: form.note.trim(), position: me.position, signature } }));
+      const text = form.note.trim();
+      const note = text && canSeal(circle.members) ? await sealNote(text, circle.members, noteContext(circle.vault!, payment)) : text;
+      update(await propose.mutateAsync({ circleId: id, data: { ...payment, note, position: me.position, signature } }));
       setForm((f) => ({ ...f, note: '' }));
     });
   };
@@ -254,11 +266,15 @@ export default function MuaCirclePage() {
           <ul className="border-t border-ink/40" data-testid="list-mua-members">
             {circle.members.map((m) => (
               <li key={m.position} className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-ink/40 py-2">
-                <span className="break-all font-bold">{m.name}{m.position === me?.position && ` (${t('you', 'sen')})`}</span>
+                <span>
+                  <span className="block break-all font-bold">{m.name}{m.position === me?.position && ` (${t('you', 'sen')})`}</span>
+                  <span className="mono block text-xs" data-testid="text-mua-fingerprint">{t('Key', 'Anahtar')} {fingerprint(m.publicKey)}</span>
+                </span>
                 {vault && <span className="text-sm text-muted-foreground">{m.position < vault.size ? t('in the vault', 'kasada') : t('joined too late, not in the vault', 'geç katıldı, kasada değil')}</span>}
               </li>
             ))}
           </ul>
+          <p className="mt-3 max-w-[60ch] text-sm text-muted-foreground">{t('Each code identifies a post-quantum public key. Before creating the vault, compare them with your teammates by phone or in person, so nobody’s key has been swapped.', 'Her kod bir post-quantum açık anahtarı tanımlar. Kasayı kurmadan önce kimsenin anahtarı değiştirilmemiş mi diye kodları ekiple telefonda ya da yüz yüze karşılaştırın.')}</p>
 
           {!me && !circle.vault && (
             <form onSubmit={joinCircle} noValidate className="mt-5 flex flex-wrap items-end gap-4">
@@ -267,18 +283,20 @@ export default function MuaCirclePage() {
             </form>
           )}
 
-          {!circle.vault && (
+          {(!circle.vault || me) && (
             <div className="mt-5">
               <button type="button" className="btn btn-line" onClick={share} data-testid="button-mua-share">
-                {copied ? <Copy className="size-5" /> : <Share2 className="size-5" />}{copied ? t('Link copied', 'Link kopyalandı') : t('Share the invite link', 'Davet linkini paylaş')}
+                {copied ? <Copy className="size-5" /> : <Share2 className="size-5" />}{copied ? t('Link copied', 'Link kopyalandı') : circle.vault ? t('Share the circle link', 'Kasa linkini paylaş') : t('Share the invite link', 'Davet linkini paylaş')}
               </button>
               <p className="mono mt-3 select-all break-all text-sm" data-testid="text-mua-invite">{invite}</p>
-              <p className="mt-2 text-sm text-muted-foreground">{t('Anyone with this link can join until the vault is created. Check the names first.', 'Kasa kurulana kadar bu linke sahip olan katılabilir. Kurmadan önce isimleri kontrol et.')}</p>
+              <p className="mt-2 text-sm text-muted-foreground">{circle.vault
+                ? t('Members use this link to come back. Others can look, but cannot sign.', 'Üyeler bu linkle geri döner. Başkaları bakabilir ama imzalayamaz.')
+                : t('Anyone with this link can join until the vault is created. Check the names first.', 'Kasa kurulana kadar bu linke sahip olan katılabilir. Kurmadan önce isimleri kontrol et.')}</p>
             </div>
           )}
 
           <div className="mt-6 flex flex-wrap items-center gap-4">
-            {me && <button type="button" className="btn btn-line" onClick={downloadKey} data-testid="button-mua-backup"><Download className="size-5" />{t('Back up my key', 'Anahtarımı yedekle')}</button>}
+            {me && <button type="button" className="btn btn-line" onClick={() => downloadKey(seed!)} data-testid="button-mua-backup"><Download className="size-5" />{t('Back up my key', 'Anahtarımı yedekle')}</button>}
             <label className="link inline-flex min-h-11 cursor-pointer items-center gap-2">
               <Upload className="size-4" /> {t('Restore a key', 'Anahtar geri yükle')}
               <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => void restore(e.target.files?.[0])} data-testid="input-mua-restore" />
@@ -330,7 +348,7 @@ export default function MuaCirclePage() {
                 <Field id="p-to" label={t('Pay to (address)', 'Kime (adres)')}><input id="p-to" className="field mono !text-sm" spellCheck={false} placeholder="0x…" value={form.to} onChange={set('to')} data-testid="input-mua-to" /></Field>
                 <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
                   <Field id="p-amount" label={t('Amount (tBNB)', 'Tutar (tBNB)')}><input id="p-amount" className="field mono" inputMode="decimal" value={form.amount} onChange={set('amount')} data-testid="input-mua-amount" /></Field>
-                  <Field id="p-note" label={t('What is it for? (visible with the link)', 'Ne için? (linki olan görür)')}><input id="p-note" className="field" maxLength={120} value={form.note} onChange={set('note')} data-testid="input-mua-note" /></Field>
+                  <Field id="p-note" label={canSeal(circle.members) ? t('What is it for? (only members can read)', 'Ne için? (yalnızca üyeler okur)') : t('What is it for? (visible with the link)', 'Ne için? (linki olan görür)')}><input id="p-note" className="field" maxLength={120} value={form.note} onChange={set('note')} data-testid="input-mua-note" /></Field>
                 </div>
                 <button type="submit" className="btn btn-ink" disabled={busy} data-testid="button-mua-propose">{t('Sign and propose', 'İmzala ve öner')}</button>
               </form>
@@ -345,16 +363,18 @@ export default function MuaCirclePage() {
                   <li key={p.id} className="border-2 border-ink p-4" data-testid={`card-payment-${state}`}>
                     <p className="display text-2xl">{formatEther(p.value)} tBNB</p>
                     <p className="mono mt-1 select-all break-all text-sm">{p.to}</p>
-                    {p.note && <p className="mt-1 break-words">{p.note}</p>}
+                    <Note payment={p} vault={circle.vault!} seed={seed} position={me?.position} />
                     <p className="mt-2 text-sm font-semibold">{t('Signed', 'İmzalayan')} {p.approvals.length}/{circle.threshold}: {names}</p>
                     <div className="mt-3 flex flex-wrap items-center gap-3">
                       {state === 'open' && inVault && !signed && <button type="button" className="btn btn-ink" disabled={busy} onClick={() => sign(p)} data-testid="button-mua-sign">{t('Sign', 'İmzala')}</button>}
+                      {(state === 'open' || state === 'ready') && <TimeLeft seconds={p.deadline - vault.now} />}
                       {state === 'open' && signed && <span className="text-muted-foreground">{t('Waiting for the others.', 'Diğerleri bekleniyor.')}</span>}
                       {state === 'ready' && <button type="button" className="btn btn-ink" disabled={busy} onClick={() => pay(p)} data-testid="button-mua-pay">{t('Send it (needs a wallet)', 'Gönder (cüzdan gerekir)')}</button>}
                       {state === 'paid' && <><span className="flex items-center gap-2 bg-teal px-3 py-2 font-bold text-paper"><Check className="size-4" />{t('Paid', 'Ödendi')}</span><Explorer path="tx" value={p.txHash!} /></>}
                       {state === 'closed' && <span className="text-muted-foreground">{t('Closed: another payment went through first.', 'Kapandı: önce başka bir ödeme gerçekleşti.')}</span>}
                       {state === 'expired' && <span className="text-muted-foreground">{t('Expired after 24 hours.', '24 saat dolduğu için süresi geçti.')}</span>}
                     </div>
+                    <PqCheck circle={circle} payment={p} verify={(key, signature) => verifyPayment(key, signature, { vault: circle.vault!, nonce: p.nonce, to: p.to, value: p.value, deadline: p.deadline })} />
                   </li>
                 );
               })}
@@ -362,6 +382,9 @@ export default function MuaCirclePage() {
           </Block>
         )}
           </>
+        )}
+        {circle.vault && (
+          <KeyRotation circle={circle} me={me} secretKey={keys?.secretKey ?? null} busy={busy} run={run} update={update} celebrate={() => setCelebrate(true)} />
         )}
       </div>
     </>

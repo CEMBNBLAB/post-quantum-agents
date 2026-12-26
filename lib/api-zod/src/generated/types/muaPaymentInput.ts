@@ -21,7 +21,7 @@ export interface MuaPaymentInput {
      * @maximum 2147483647
      */
   deadline: number;
-  /** @maxLength 120 */
+  /** @maxLength 12000 */
   note: string;
   /**
      * @minimum 0

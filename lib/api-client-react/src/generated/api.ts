@@ -43,6 +43,7 @@ import type {
   MuaCircleInput,
   MuaMemberInput,
   MuaPaymentInput,
+  MuaRotationInput,
   MuaTransactionInput,
   MuaVaultInput
 } from './api.schemas';
@@ -1211,6 +1212,228 @@ export const useJoinMuaCircle = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getJoinMuaCircleMutationOptions(options), queryClient);
+    }
+
+export const getProposeMuaRotationUrl = (circleId: string,) => {
+
+
+
+
+  return `/api/mua/circles/${circleId}/rotations`
+}
+
+/**
+ * @summary Ask to replace a member key
+ */
+export const proposeMuaRotation = async (circleId: string,
+    muaRotationInput: MuaRotationInput, options?: Parameters<typeof customFetch>[1]): Promise<MuaCircle> => {
+
+  return customFetch<MuaCircle>(getProposeMuaRotationUrl(circleId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(muaRotationInput)
+  }
+);}
+
+
+
+
+
+export const getProposeMuaRotationMutationKey = () => ['proposeMuaRotation'] as const;
+
+export const getProposeMuaRotationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proposeMuaRotation>>, TError,ProposeMuaRotationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof proposeMuaRotation>>, TError,ProposeMuaRotationMutationVariables, TContext> => {
+
+const mutationKey = getProposeMuaRotationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proposeMuaRotation>>, ProposeMuaRotationMutationVariables> = (props) => {
+          const {circleId,data} = props ?? {};
+
+          return  proposeMuaRotation(circleId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProposeMuaRotationMutationResult = NonNullable<Awaited<ReturnType<typeof proposeMuaRotation>>>
+    export type ProposeMuaRotationMutationBody = BodyType<MuaRotationInput>
+    export type ProposeMuaRotationMutationError = ErrorType<unknown>
+    export type ProposeMuaRotationMutationVariables = {circleId: string;data: BodyType<MuaRotationInput>}
+
+    /** @summary Ask to replace a member key */
+export const useProposeMuaRotation = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proposeMuaRotation>>, TError,ProposeMuaRotationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof proposeMuaRotation>>,
+        TError,
+        ProposeMuaRotationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProposeMuaRotationMutationOptions(options), queryClient);
+    }
+
+export const getApproveMuaRotationUrl = (circleId: string,
+    rotationId: number,) => {
+
+
+
+
+  return `/api/mua/circles/${circleId}/rotations/${rotationId}/approvals`
+}
+
+/**
+ * @summary Sign for a key replacement
+ */
+export const approveMuaRotation = async (circleId: string,
+    rotationId: number,
+    muaApprovalInput: MuaApprovalInput, options?: Parameters<typeof customFetch>[1]): Promise<MuaCircle> => {
+
+  return customFetch<MuaCircle>(getApproveMuaRotationUrl(circleId,rotationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(muaApprovalInput)
+  }
+);}
+
+
+
+
+
+export const getApproveMuaRotationMutationKey = () => ['approveMuaRotation'] as const;
+
+export const getApproveMuaRotationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveMuaRotation>>, TError,ApproveMuaRotationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveMuaRotation>>, TError,ApproveMuaRotationMutationVariables, TContext> => {
+
+const mutationKey = getApproveMuaRotationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveMuaRotation>>, ApproveMuaRotationMutationVariables> = (props) => {
+          const {circleId,rotationId,data} = props ?? {};
+
+          return  approveMuaRotation(circleId,rotationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveMuaRotationMutationResult = NonNullable<Awaited<ReturnType<typeof approveMuaRotation>>>
+    export type ApproveMuaRotationMutationBody = BodyType<MuaApprovalInput>
+    export type ApproveMuaRotationMutationError = ErrorType<unknown>
+    export type ApproveMuaRotationMutationVariables = {circleId: string;rotationId: number;data: BodyType<MuaApprovalInput>}
+
+    /** @summary Sign for a key replacement */
+export const useApproveMuaRotation = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveMuaRotation>>, TError,ApproveMuaRotationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof approveMuaRotation>>,
+        TError,
+        ApproveMuaRotationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApproveMuaRotationMutationOptions(options), queryClient);
+    }
+
+export const getApplyMuaRotationUrl = (circleId: string,
+    rotationId: number,) => {
+
+
+
+
+  return `/api/mua/circles/${circleId}/rotations/${rotationId}/apply`
+}
+
+/**
+ * @summary Adopt a replacement the chain already shows
+ */
+export const applyMuaRotation = async (circleId: string,
+    rotationId: number, options?: Parameters<typeof customFetch>[1]): Promise<MuaCircle> => {
+
+  return customFetch<MuaCircle>(getApplyMuaRotationUrl(circleId,rotationId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getApplyMuaRotationMutationKey = () => ['applyMuaRotation'] as const;
+
+export const getApplyMuaRotationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyMuaRotation>>, TError,ApplyMuaRotationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof applyMuaRotation>>, TError,ApplyMuaRotationMutationVariables, TContext> => {
+
+const mutationKey = getApplyMuaRotationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applyMuaRotation>>, ApplyMuaRotationMutationVariables> = (props) => {
+          const {circleId,rotationId} = props ?? {};
+
+          return  applyMuaRotation(circleId,rotationId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApplyMuaRotationMutationResult = NonNullable<Awaited<ReturnType<typeof applyMuaRotation>>>
+
+    export type ApplyMuaRotationMutationError = ErrorType<unknown>
+    export type ApplyMuaRotationMutationVariables = {circleId: string;rotationId: number}
+
+    /** @summary Adopt a replacement the chain already shows */
+export const useApplyMuaRotation = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyMuaRotation>>, TError,ApplyMuaRotationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof applyMuaRotation>>,
+        TError,
+        ApplyMuaRotationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApplyMuaRotationMutationOptions(options), queryClient);
     }
 
 export const getSetMuaVaultUrl = (circleId: string,) => {

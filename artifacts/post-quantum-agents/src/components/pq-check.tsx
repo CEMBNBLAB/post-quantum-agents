@@ -1,0 +1,56 @@
+// Lets anyone holding the link check a payment's post-quantum signatures in their own browser.
+import { useState } from 'react';
+import { Check, ShieldCheck, X } from 'lucide-react';
+import type { MuaCircle, MuaPayment } from '@workspace/api-client-react';
+import { fromBase64 } from '@workspace/hub-protocol';
+import { keyHash } from '@workspace/hub-protocol/circle';
+import { useLang } from '@/lib/i18n';
+
+/** A short code for a public key: the start of the hash the vault contract stores for that member. */
+export const fingerprint = (publicKey: string) =>
+  keyHash(fromBase64(publicKey)).slice(2, 18).toUpperCase().replace(/(.{4})(?!$)/g, '$1 ');
+
+export function PqCheck({ circle, payment, verify }: {
+  circle: MuaCircle;
+  payment: MuaPayment;
+  /** Verifies one signature over this payment's digest. */
+  verify: (publicKey: Uint8Array, signature: Uint8Array) => boolean;
+}) {
+  const { t, num } = useLang();
+  const [open, setOpen] = useState(false);
+
+  const results = open ? payment.approvals.map((a) => {
+    const member = circle.members[a.position]!;
+    // A signature from before a key was replaced is checked with the key that made it.
+    const signer = a.publicKey ?? member.publicKey;
+    const key = fromBase64(signer);
+    const signature = fromBase64(a.signature);
+    const valid = verify(key, signature);
+    const tampered = signature.slice();
+    tampered[0] = tampered[0]! ^ 1;
+    return { position: a.position, name: member.name, code: fingerprint(signer), previous: signer !== member.publicKey, bytes: signature.length, valid, rejected: !verify(key, tampered) };
+  }) : [];
+
+  return (
+    <div className="mt-3">
+      <button type="button" className="link flex min-h-11 items-center gap-2" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid="button-mua-verify">
+        <ShieldCheck className="size-4" aria-hidden="true" />
+        {open ? t('Hide the signature check', 'İmza kontrolünü gizle') : t('Verify the post-quantum signatures', 'Post-quantum imzaları doğrula')}
+      </button>
+      {open && (
+        <ul className="border-t border-ink/40" data-testid="list-mua-verify">
+          {results.map((r) => (
+            <li key={r.position} className="border-b border-ink/40 py-2 text-sm">
+              <p className="flex items-center gap-2 font-bold">
+                {r.valid ? <Check className="size-4 text-teal" aria-hidden="true" /> : <X className="size-4 text-madder" aria-hidden="true" />}
+                <span className="break-all">{r.name}: {r.valid ? t('valid ML-DSA-65 signature', 'geçerli ML-DSA-65 imzası') : t('INVALID signature', 'GEÇERSİZ imza')}</span>
+              </p>
+              <p className="mono mt-1 text-xs">{t('Key', 'Anahtar')} {r.code} · {num(r.bytes)} {t('bytes', 'bayt')}{r.previous && ` · ${t('earlier key', 'önceki anahtar')}`}</p>
+              {r.valid && r.rejected && <p className="mt-1 text-muted-foreground">{t('Tested: with one bit changed, it is rejected.', 'Denendi: tek biti değişince reddediliyor.')}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

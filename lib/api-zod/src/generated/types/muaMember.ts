@@ -11,4 +11,6 @@ export interface MuaMember {
   name: string;
   publicKey: string;
   viewer: string | null;
+  kemKey: string | null;
+  kemSignature: string | null;
 }

@@ -28,5 +28,7 @@ export * from './muaMember';
 export * from './muaMemberInput';
 export * from './muaPayment';
 export * from './muaPaymentInput';
+export * from './muaRotation';
+export * from './muaRotationInput';
 export * from './muaTransactionInput';
 export * from './muaVaultInput';

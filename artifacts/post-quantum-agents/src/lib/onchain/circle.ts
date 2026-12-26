@@ -5,6 +5,7 @@ import { Contract, ContractFactory, type Provider, type Signer } from 'ethers';
 import { fromBase64 } from '@workspace/hub-protocol';
 import { keyHash } from '@workspace/hub-protocol/circle';
 import { ABI, BYTECODE, RUNTIME } from './circle-contract.ts';
+import { RUNTIME_V1 } from './circle-contract-v1.ts';
 
 export const memberKeys = (seed: string) => ml_dsa65.keygen(hexToBytes(seed));
 
@@ -20,7 +21,7 @@ export async function deployVault(signer: Signer, publicKeys: string[], threshol
  */
 export async function readVault(provider: Provider, address: string, publicKeys: string[], threshold: number) {
   const code = await provider.getCode(address);
-  if (code !== RUNTIME) return { genuine: false as const };
+  if (code !== RUNTIME && code !== RUNTIME_V1) return { genuine: false as const };
   const vault = new Contract(address, ABI, provider);
   const [hashes, onChainThreshold, nonce, balance, block] = await Promise.all([
     vault.getFunction('members')() as Promise<string[]>,
@@ -47,5 +48,32 @@ export async function sendPayment(signer: Signer, address: string, p: SignedPaym
   const vault = new Contract(address, ABI, signer);
   const approvals = p.approvals.map((a) => [a.member, fromBase64(a.publicKey), fromBase64(a.signature)]);
   const tx = await vault.getFunction('execute')(approvals, p.to, BigInt(p.value), p.deadline);
+  return tx.hash as string;
+}
+
+/** Only vaults running the current code have `rotate`. */
+export async function supportsRotation(provider: Provider, address: string): Promise<boolean> {
+  const code = await provider.getCode(address);
+  if (code === RUNTIME) return true;
+  const { RUNTIME: privateRuntime } = await import('./private-contract.ts');
+  return code === privateRuntime;
+}
+
+export interface SignedRotation {
+  approvals: { member: number; publicKey: string; signature: string }[];
+  member: number;
+  publicKey: string;
+  /** Private vaults only. */
+  viewer: string | null;
+  deadline: number;
+}
+
+/** Relays an approved key replacement; the signer pays the gas. */
+export async function rotateKey(signer: Signer, address: string, r: SignedRotation): Promise<string> {
+  const approvals = r.approvals.map((a) => [a.member, fromBase64(a.publicKey), fromBase64(a.signature)]);
+  const hash = keyHash(fromBase64(r.publicKey));
+  const abi = r.viewer ? (await import('./private-contract.ts')).ABI : ABI;
+  const args = r.viewer ? [approvals, r.member, hash, r.viewer, r.deadline] : [approvals, r.member, hash, r.deadline];
+  const tx = await new Contract(address, abi, signer).getFunction('rotate')(...args);
   return tx.hash as string;
 }

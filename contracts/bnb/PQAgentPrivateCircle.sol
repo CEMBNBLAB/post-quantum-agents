@@ -15,7 +15,7 @@ interface IConfidentialToken {
 ///         and whose payments need ML-DSA-65 signatures from several members (BEP-736 precompile).
 /// @dev UNAUDITED. BSC testnet only. Private: balance and amounts. Public: members, recipients, timing.
 ///      Payment authority is post-quantum; the "view keys" that may decrypt are ordinary ECDSA addresses.
-///      Members are fixed at deployment and there is no recovery path.
+///      The number of members is fixed; `threshold` members can replace a key.
 contract PQAgentPrivateCircle {
     address private constant MLDSA65VERIFY = address(0x71);
     bytes32 public constant DOMAIN = keccak256("PQA_PRIVATE_PAYMENT_V1");
@@ -40,6 +40,9 @@ contract PQAgentPrivateCircle {
     uint256 public nonce;
     address public token;
 
+    bytes32 public constant ROTATE_DOMAIN = keccak256("PQA_PRIVATE_ROTATE_V1");
+
+    event Rotated(uint256 indexed nonce, uint256 indexed member, bytes32 keyHash, address viewer, uint256 memberMask);
     event Prepared(uint256 indexed id, address indexed to);
     event Paid(uint256 indexed id, address indexed to, uint256 memberMask);
 
@@ -112,8 +115,48 @@ contract PQAgentPrivateCircle {
         Payment storage p = payments[id];
         if (FHE.isInitialized(p.moved)) revert AlreadySent();
 
-        bytes32 digest = paymentDigest(id, deadline);
-        uint256 seen;
+        uint256 seen = _verify(approvals, paymentDigest(id, deadline));
+
+        nonce++;
+        FHE.allowTransient(p.amount, token);
+        euint64 moved = IConfidentialToken(token).confidentialTransfer(p.to, p.amount);
+        p.moved = moved;
+        _share(moved);
+        shareBalance();
+        emit Paid(id, p.to, seen);
+    }
+
+    function rotationDigest(uint256 member, bytes32 newKeyHash, address newViewer, uint256 deadline)
+        public
+        view
+        returns (bytes32)
+    {
+        return keccak256(
+            abi.encode(ROTATE_DOMAIN, block.chainid, address(this), nonce, member, newKeyHash, newViewer, deadline)
+        );
+    }
+
+    /// @notice Replaces one member's signing and view key when `threshold` members sign for it.
+    /// @dev The new view key can read the current balance and later amounts, not earlier payments.
+    ///      FHE access cannot be revoked: the old view key keeps what it could already read.
+    function rotate(Approval[] calldata approvals, uint256 member, bytes32 newKeyHash, address newViewer, uint256 deadline)
+        external
+    {
+        if (block.timestamp > deadline) revert Expired();
+        if (approvals.length < threshold) revert NotEnoughApprovals();
+        if (member >= keys.length) revert BadMember();
+        for (uint256 i = 0; i < keys.length; i++) {
+            if (keys[i] == newKeyHash) revert BadMembers();
+        }
+        uint256 seen = _verify(approvals, rotationDigest(member, newKeyHash, newViewer, deadline));
+        emit Rotated(nonce, member, newKeyHash, newViewer, seen);
+        nonce++;
+        keys[member] = newKeyHash;
+        viewers[member] = newViewer;
+        shareBalance();
+    }
+
+    function _verify(Approval[] calldata approvals, bytes32 digest) private view returns (uint256 seen) {
         for (uint256 i = 0; i < approvals.length; i++) {
             Approval calldata a = approvals[i];
             if (a.member >= keys.length || seen & (1 << a.member) != 0 || keccak256(a.publicKey) != keys[a.member]) {
@@ -123,14 +166,6 @@ contract PQAgentPrivateCircle {
             (bool ok, bytes memory result) = MLDSA65VERIFY.staticcall(abi.encodePacked(a.publicKey, digest, a.signature));
             if (!ok || result.length != 32 || abi.decode(result, (uint256)) != 1) revert BadSignature();
         }
-
-        nonce++;
-        FHE.allowTransient(p.amount, token);
-        euint64 moved = IConfidentialToken(token).confidentialTransfer(p.to, p.amount);
-        p.moved = moved;
-        _share(moved);
-        shareBalance();
-        emit Paid(id, p.to, seen);
     }
 
     /// @notice Lets the members decrypt the current balance. Anyone may call it, e.g. after a deposit.

@@ -16,4 +16,8 @@ export interface MuaMemberInput {
   publicKey: string;
   /** @pattern ^0x[0-9a-fA-F]{40}$ */
   viewer?: string;
+  /** @maxLength 1600 */
+  kemKey?: string;
+  /** @maxLength 4500 */
+  kemSignature?: string;
 }

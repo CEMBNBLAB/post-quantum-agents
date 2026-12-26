@@ -120,6 +120,10 @@ export interface MuaMemberInput {
   publicKey: string;
   /** @pattern ^0x[0-9a-fA-F]{40}$ */
   viewer?: string;
+  /** @maxLength 1600 */
+  kemKey?: string;
+  /** @maxLength 4500 */
+  kemSignature?: string;
 }
 
 export interface MuaCircleInput {
@@ -157,7 +161,7 @@ export interface MuaPaymentInput {
      * @maximum 2147483647
      */
   deadline: number;
-  /** @maxLength 120 */
+  /** @maxLength 12000 */
   note: string;
   /**
      * @minimum 0
@@ -195,11 +199,51 @@ export interface MuaMember {
   name: string;
   publicKey: string;
   viewer: string | null;
+  kemKey: string | null;
+  kemSignature: string | null;
+}
+
+export interface MuaRotationInput {
+  /**
+     * @minimum 0
+     * @maximum 4
+     */
+  position: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000
+     */
+  nonce: number;
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     */
+  deadline: number;
+  /** @maxLength 2700 */
+  publicKey: string;
+  /** @pattern ^0x[0-9a-fA-F]{40}$ */
+  viewer?: string;
+  /** @maxLength 1600 */
+  kemKey: string;
+  /** @maxLength 4500 */
+  kemSignature: string;
 }
 
 export interface MuaApproval {
   position: number;
   signature: string;
+  publicKey?: string | null;
+}
+
+export interface MuaRotation {
+  id: number;
+  position: number;
+  nonce: number;
+  deadline: number;
+  publicKey: string;
+  viewer: string | null;
+  applied: boolean;
+  approvals: MuaApproval[];
 }
 
 export interface MuaPayment {
@@ -223,6 +267,7 @@ export interface MuaCircle {
   members: MuaMember[];
   payments: MuaPayment[];
   private: boolean;
+  rotations: MuaRotation[];
 }
 
 export interface HealthStatus {

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ArrowUpRight } from 'lucide-react';
+import { useLang } from '@/lib/i18n';
 import { TESTNET } from '@/lib/onchain/account';
 
 export function Explorer({ path, value }: { path: 'tx' | 'address'; value: string }) {
@@ -16,5 +17,17 @@ export function Block({ title, children }: { title: string; children: ReactNode 
       <h2 className="display text-2xl sm:text-3xl">{title}</h2>
       <div className="mt-5">{children}</div>
     </section>
+  );
+}
+
+/** How long a payment can still be signed and sent, by the chain's clock. */
+export function TimeLeft({ seconds }: { seconds: number }) {
+  const { t } = useLang();
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.max(1, Math.floor(seconds / 60));
+  return (
+    <span className="text-sm text-muted-foreground">
+      {hours ? t(`Expires in ${hours} h`, `${hours} saat içinde süresi dolar`) : t(`Expires in ${minutes} min`, `${minutes} dakika içinde süresi dolar`)}
+    </span>
   );
 }

@@ -150,6 +150,57 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/MuaCircle"}
+  /mua/circles/{circleId}/rotations:
+    parameters:
+      - {name: circleId, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: proposeMuaRotation
+      tags: [mua]
+      summary: Ask to replace a member key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MuaRotationInput"}
+      responses:
+        "200":
+          description: The circle
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MuaCircle"}
+  /mua/circles/{circleId}/rotations/{rotationId}/approvals:
+    parameters:
+      - {name: circleId, in: path, required: true, schema: {type: string}}
+      - {name: rotationId, in: path, required: true, schema: {type: integer}}
+    post:
+      operationId: approveMuaRotation
+      tags: [mua]
+      summary: Sign for a key replacement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MuaApprovalInput"}
+      responses:
+        "200":
+          description: The circle
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MuaCircle"}
+  /mua/circles/{circleId}/rotations/{rotationId}/apply:
+    parameters:
+      - {name: circleId, in: path, required: true, schema: {type: string}}
+      - {name: rotationId, in: path, required: true, schema: {type: integer}}
+    post:
+      operationId: applyMuaRotation
+      tags: [mua]
+      summary: Adopt a replacement the chain already shows
+      responses:
+        "200":
+          description: The circle
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MuaCircle"}
   /mua/circles/{circleId}/vault:
     parameters:
       - {name: circleId, in: path, required: true, schema: {type: string}}
@@ -327,6 +378,8 @@ components:
         name: {type: string, minLength: 1, maxLength: 32}
         publicKey: {type: string, maxLength: 2700}
         viewer: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
+        kemKey: {type: string, maxLength: 1600}
+        kemSignature: {type: string, maxLength: 4500}
     MuaCircleInput:
       type: object
       required: [name, threshold, member]
@@ -348,7 +401,7 @@ components:
         to: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
         value: {type: string, pattern: "^[0-9]{1,30}$"}
         deadline: {type: integer, minimum: 0, maximum: 2147483647}
-        note: {type: string, maxLength: 120}
+        note: {type: string, maxLength: 12000}
         position: {type: integer, minimum: 0, maximum: 4}
         signature: {type: string, maxLength: 4500}
         ref: {type: integer, minimum: 0, maximum: 1000000}
@@ -366,18 +419,44 @@ components:
         txHash: {type: string, pattern: "^0x[0-9a-fA-F]{64}$"}
     MuaMember:
       type: object
-      required: [position, name, publicKey, viewer]
+      required: [position, name, publicKey, viewer, kemKey, kemSignature]
       properties:
         position: {type: integer}
         name: {type: string}
         publicKey: {type: string}
         viewer: {oneOf: [{type: string}, {type: "null"}]}
+        kemKey: {oneOf: [{type: string}, {type: "null"}]}
+        kemSignature: {oneOf: [{type: string}, {type: "null"}]}
+    MuaRotationInput:
+      type: object
+      required: [position, nonce, deadline, publicKey, kemKey, kemSignature]
+      properties:
+        position: {type: integer, minimum: 0, maximum: 4}
+        nonce: {type: integer, minimum: 0, maximum: 1000000}
+        deadline: {type: integer, minimum: 0, maximum: 2147483647}
+        publicKey: {type: string, maxLength: 2700}
+        viewer: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
+        kemKey: {type: string, maxLength: 1600}
+        kemSignature: {type: string, maxLength: 4500}
+    MuaRotation:
+      type: object
+      required: [id, position, nonce, deadline, publicKey, viewer, applied, approvals]
+      properties:
+        id: {type: integer}
+        position: {type: integer}
+        nonce: {type: integer}
+        deadline: {type: integer}
+        publicKey: {type: string}
+        viewer: {oneOf: [{type: string}, {type: "null"}]}
+        applied: {type: boolean}
+        approvals: {type: array, items: {$ref: "#/components/schemas/MuaApproval"}}
     MuaApproval:
       type: object
       required: [position, signature]
       properties:
         position: {type: integer}
         signature: {type: string}
+        publicKey: {oneOf: [{type: string}, {type: "null"}]}
     MuaPayment:
       type: object
       required: [id, nonce, to, value, deadline, note, txHash, approvals, ref, handle]
@@ -394,7 +473,7 @@ components:
         handle: {oneOf: [{type: string}, {type: "null"}]}
     MuaCircle:
       type: object
-      required: [id, name, threshold, vault, members, payments, private]
+      required: [id, name, threshold, vault, members, payments, private, rotations]
       properties:
         id: {type: string}
         name: {type: string}
@@ -403,6 +482,7 @@ components:
         members: {type: array, items: {$ref: "#/components/schemas/MuaMember"}}
         payments: {type: array, items: {$ref: "#/components/schemas/MuaPayment"}}
         private: {type: boolean}
+        rotations: {type: array, items: {$ref: "#/components/schemas/MuaRotation"}}
     HealthStatus:
       type: object
       properties:

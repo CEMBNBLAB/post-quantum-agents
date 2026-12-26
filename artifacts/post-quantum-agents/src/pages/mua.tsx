@@ -6,6 +6,7 @@ import { Field } from '@/components/field';
 import { MuaSays } from '@/components/mua';
 import { useLang, usePageMeta } from '@/lib/i18n';
 import { ensureSeed, myCircles, remember, storedName } from '@/lib/mua';
+import { kemFields } from '@/lib/notes';
 import { memberKeys } from '@/lib/onchain/circle';
 
 export default function MuaPage() {
@@ -28,15 +29,17 @@ export default function MuaPage() {
     if (!name || !you) return setError(t('Give the circle and yourself a name.', 'Kasaya ve kendine bir ad ver.'));
     let publicKey: string;
     let viewer: string | undefined;
+    let kem: ReturnType<typeof kemFields>;
     try {
       const seed = ensureSeed();
+      kem = kemFields(seed);
       publicKey = toBase64(memberKeys(seed).publicKey);
       if (form.private) viewer = (await import('@/lib/onchain/private')).viewAddress(seed);
     } catch {
       return setError(t('This browser blocks storage, so your key cannot be saved.', 'Bu tarayıcı depolamayı engelliyor, anahtarın kaydedilemiyor.'));
     }
     try {
-      const circle = await create.mutateAsync({ data: { name, threshold: form.threshold, private: form.private, member: { name: you, publicKey, viewer } } });
+      const circle = await create.mutateAsync({ data: { name, threshold: form.threshold, private: form.private, member: { name: you, publicKey, viewer, ...kem } } });
       remember(circle, you);
       navigate(`/mua/${circle.id}`);
     } catch {

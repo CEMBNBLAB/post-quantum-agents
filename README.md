@@ -26,11 +26,11 @@ Developed by [@CemBNB](https://x.com/CemBNB). [Türkçe](README.tr.md)
 | Vault balance after payments | Member key hashes and view addresses |
 | | Deposits of test USDC before wrapping (so the balance before the first payment) |
 
-- The server stores names, public keys, notes and signatures, never a private vault's amounts. Notes are not encrypted.
+- The server stores names, public keys, notes and signatures, never a private vault's amounts. Notes are sealed for members with AES-256-GCM, the note key wrapped per member by ML-KEM-768 (FIPS 203); each member's ML-KEM key is signed by their ML-DSA key. Circles whose members joined earlier keep plain notes. A sealed note does not prove who wrote it.
 - Every member can decrypt every amount and the balance. The recipient can decrypt what they receive.
 - Signing authority is post-quantum. The ECDSA "view keys" that authorise decryption are not, and decryption relies on Zama's key management network.
 - If the vault holds too little, the token moves zero without reverting (an ERC-7984 property). The members see the moved amount, and the approval is used up.
-- Members are fixed at deployment and there is no key recovery. Keys sit unencrypted in the browser. Anyone with the invite link can join until the vault is created.
+- The number of members is fixed. `threshold` members can replace a member's lost or exposed key (`rotate`); the new view key cannot read earlier amounts, and FHE access already granted to the old one cannot be revoked. Fewer than `threshold` usable keys means the funds stay locked. Vaults deployed before `rotate` keep working without it. Keys sit unencrypted in the browser. Anyone with the invite link can join until the vault is created.
 
 ### Testnet evidence
 

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { ethers } from 'ethers';
-import { keyHash, paymentDigest, signPayment } from '../../lib/hub-protocol/src/circle.ts';
+import { keyHash, paymentDigest, signPayment, signRotation } from '../../lib/hub-protocol/src/circle.ts';
 import { ABI, RUNTIME } from '../../artifacts/post-quantum-agents/src/lib/onchain/circle-contract.ts';
 
 const provider = new ethers.JsonRpcProvider(process.env.BSC_TESTNET_RPC ?? 'https://data-seed-prebsc-1-s1.bnbchain.org:8545', 97, { staticNetwork: true });
@@ -34,3 +34,20 @@ console.log('ok - two of three members can pay');
 await rejects([approval(0)], 'NotEnoughApprovals');
 await rejects([approval(0), approval(0)], 'BadMember');
 await rejects([approval(0), approval(1, 2)], 'BadSignature');
+
+// Key replacement: the same threshold, and only for a genuinely new key.
+const newKey = ml_dsa65.keygen().publicKey;
+const rotation = { vault, nonce: 0, member: 1, newPublicKey: newKey, deadline: payment.deadline };
+const vote = (i, signer = i) => [i, members[i].publicKey, signRotation(members[signer].secretKey, rotation)];
+const rotate = (approvals, member = 1, hash = keyHash(newKey)) =>
+  call(iface.encodeFunctionData('rotate', [approvals, member, hash, rotation.deadline]));
+const refuses = async (promise, name) => {
+  await assert.rejects(promise, (e) => JSON.stringify(e).includes(iface.getError(name).selector), name);
+  console.log('ok - rotation rejects with', name);
+};
+assert.equal(await rotate([vote(0), vote(2)]), '0x');
+console.log('ok - two of three members can replace the third key');
+await refuses(rotate([vote(0)]), 'NotEnoughApprovals');
+await refuses(rotate([vote(0), vote(2, 1)]), 'BadSignature');
+await refuses(rotate([vote(0), vote(2)], 0), 'BadSignature');
+await refuses(rotate([vote(0), vote(2)], 1, keyHash(members[0].publicKey)), 'BadMembers');

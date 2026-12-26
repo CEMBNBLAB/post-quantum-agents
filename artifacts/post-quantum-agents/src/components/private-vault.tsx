@@ -1,16 +1,19 @@
 // The vault and payments of a private circle: balance and amounts are encrypted on chain.
 import { useEffect, useState, type FormEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { formatUnits, getAddress, isAddress, parseUnits } from 'ethers';
-import { Check, Lock } from 'lucide-react';
+import { Check, Eye, EyeOff, Lock } from 'lucide-react';
 import {
   useApproveMuaPayment, useProposeMuaPayment, useSetMuaTransaction, useSetMuaVault,
   type MuaCircle, type MuaMember, type MuaPayment,
 } from '@workspace/api-client-react';
 import { toBase64 } from '@workspace/hub-protocol';
-import { signPrivatePayment } from '@workspace/hub-protocol/circle';
-import { Block, Explorer } from '@/components/mua-shared';
+import { signPrivatePayment, verifyPrivatePayment } from '@workspace/hub-protocol/circle';
+import { Block, Explorer, TimeLeft } from '@/components/mua-shared';
 import { Field } from '@/components/field';
+import { PqCheck } from '@/components/pq-check';
+import { Note, noteContext } from '@/components/note';
+import { canSeal, sealNote } from '@/lib/notes';
 import { useLang } from '@/lib/i18n';
 import { TESTNET, confirm, testnetProvider } from '@/lib/onchain/account';
 import {
@@ -69,6 +72,8 @@ export default function PrivateVault({ circle, me, seed, secretKey, busy, run, u
     }
   });
   // Nobody can sign an amount this screen has not shown them.
+  const [asOutsider, setAsOutsider] = useState(false);
+  const [fundStep, setFundStep] = useState(0);
   const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
   const markShown = (handle: string) => setShown((s) => new Set(s).add(handle));
   const [form, setForm] = useState({ to: '', amount: '25', note: '' });
@@ -76,13 +81,16 @@ export default function PrivateVault({ circle, me, seed, secretKey, busy, run, u
 
   const refs = circle.payments.flatMap((p) => (p.ref === null ? [] : [p.ref]));
   const query = useQuery({
-    queryKey: ['mua-private-vault', circle.vault, circle.members.length, refs.join()],
+    queryKey: ['mua-private-vault', circle.vault, circle.members.map((m) => m.publicKey).join(), refs.join()],
     queryFn: () => readPrivateVault(reader, circle.vault!, circle.members, circle.threshold, refs),
     enabled: !!circle.vault,
     refetchInterval: 10_000,
+    // A new payment changes the key; keep the vault on screen while its record is read.
+    placeholderData: keepPreviousData,
   });
   const vault = query.data?.genuine ? query.data : null;
   const inVault = !!me && !!vault && me.position < vault.size;
+  const canRead = inVault && !asOutsider;
 
   const deploy = () => run(async () => {
     let hash = deployTx;
@@ -107,9 +115,13 @@ export default function PrivateVault({ circle, me, seed, secretKey, busy, run, u
   });
 
   const fund = () => run(async () => {
-    await fundPrivateVault(await testnetSigner(), circle.vault!, FUNDING);
-    await query.refetch();
-    celebrate();
+    try {
+      await fundPrivateVault(await testnetSigner(), circle.vault!, FUNDING, setFundStep);
+      await query.refetch();
+      celebrate();
+    } finally {
+      setFundStep(0);
+    }
   });
 
   const proposePayment = (e: FormEvent) => {
@@ -128,7 +140,9 @@ export default function PrivateVault({ circle, me, seed, secretKey, busy, run, u
       const { ref, handle } = await preparePayment(seed, reader, signer, circle.vault!, to, amount);
       const payment = { nonce: vault.nonce, to, deadline: vault.now + DAY, ref, handle };
       const signature = toBase64(signPrivatePayment(secretKey, { vault: circle.vault!, ...payment }));
-      update(await propose.mutateAsync({ circleId: circle.id, data: { ...payment, value: '0', note: form.note.trim(), position: me.position, signature } }));
+      const text = form.note.trim();
+      const note = text && canSeal(circle.members) ? await sealNote(text, circle.members, noteContext(circle.vault!, payment)) : text;
+      update(await propose.mutateAsync({ circleId: circle.id, data: { ...payment, value: '0', note, position: me.position, signature } }));
       setForm((f) => ({ ...f, note: '' }));
     });
   };
@@ -171,11 +185,17 @@ export default function PrivateVault({ circle, me, seed, secretKey, busy, run, u
         ) : vault ? (
           <>
             <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-              <div><dt className="text-sm text-muted-foreground">{t('Balance (encrypted on chain)', 'Bakiye (zincirde şifreli)')}</dt><dd className="mono font-semibold" data-testid="text-mua-balance"><Secret seed={seed} handle={vault.balanceHandle} contract={CUSDC} allowed={inVault} /></dd></div>
+              <div><dt className="text-sm text-muted-foreground">{t('Balance (encrypted on chain)', 'Bakiye (zincirde şifreli)')}</dt><dd className="mono font-semibold" data-testid="text-mua-balance"><Secret seed={seed} handle={vault.balanceHandle} contract={CUSDC} allowed={canRead} /></dd></div>
               <div><dt className="text-sm text-muted-foreground">{t('Vault contract', 'Kasa kontratı')}</dt><dd><Explorer path="address" value={circle.vault} /></dd></div>
             </dl>
-            <button type="button" className="btn btn-line mt-4" disabled={busy} onClick={fund} data-testid="button-mua-topup">{t('Add 100 test cUSDC', '100 test cUSDC ekle')}</button>
+            <button type="button" className="btn btn-line mt-4" disabled={busy} onClick={fund} data-testid="button-mua-topup">{fundStep ? t(`Step ${fundStep} of 4…`, `Adım ${fundStep}/4…`) : t('Add 100 test cUSDC', '100 test cUSDC ekle')}</button>
             <p className="mt-2 max-w-[60ch] text-sm text-muted-foreground">{t('Your wallet asks four times: mint, approve, wrap, share. The deposit amount itself is public; balances after payments are not.', 'Cüzdanın dört onay ister: üret, izin ver, sar, paylaş. Yatırılan tutar herkese açıktır; ödemelerden sonraki bakiye değildir.')}</p>
+            {inVault && (
+              <button type="button" className="link mt-3 flex min-h-11 items-center gap-2" aria-pressed={asOutsider} onClick={() => setAsOutsider((v) => !v)} data-testid="button-mua-outsider">
+                {asOutsider ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                {asOutsider ? t('Back to member view', 'Üye görünümüne dön') : t('See what outsiders see', 'Dışarıdakilerin gördüğünü gör')}
+              </button>
+            )}
           </>
         ) : (
           <p role="status">{query.data ? t('This contract does not match your circle. Do not send anything to it.', 'Bu kontrat kasanla uyuşmuyor. İçine hiçbir şey gönderme.') : t('Reading the vault from BSC testnet…', 'Kasa BSC testnetinden okunuyor…')}</p>
@@ -189,7 +209,7 @@ export default function PrivateVault({ circle, me, seed, secretKey, busy, run, u
               <Field id="p-to" label={t('Pay to (address, public on chain)', 'Kime (adres, zincirde herkese açık)')}><input id="p-to" className="field mono !text-sm" spellCheck={false} placeholder="0x…" value={form.to} onChange={set('to')} data-testid="input-mua-to" /></Field>
               <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
                 <Field id="p-amount" label={t('Amount (cUSDC, encrypted)', 'Tutar (cUSDC, şifrelenir)')}><input id="p-amount" className="field mono" inputMode="decimal" value={form.amount} onChange={set('amount')} data-testid="input-mua-amount" /></Field>
-                <Field id="p-note" label={t('Note (not encrypted, no amounts)', 'Not (şifrelenmez, tutar yazma)')}><input id="p-note" className="field" maxLength={120} value={form.note} onChange={set('note')} data-testid="input-mua-note" /></Field>
+                <Field id="p-note" label={canSeal(circle.members) ? t('Note (only members can read)', 'Not (yalnızca üyeler okur)') : t('Note (not encrypted, no amounts)', 'Not (şifrelenmez, tutar yazma)')}><input id="p-note" className="field" maxLength={120} value={form.note} onChange={set('note')} data-testid="input-mua-note" /></Field>
               </div>
               <button type="submit" className="btn btn-ink" disabled={busy} data-testid="button-mua-propose">{t('Encrypt, sign and propose (needs a wallet)', 'Şifrele, imzala ve öner (cüzdan gerekir)')}</button>
             </form>
@@ -199,23 +219,27 @@ export default function PrivateVault({ circle, me, seed, secretKey, busy, run, u
             {circle.payments.map((p) => {
               const found = onChain(p);
               const sent = !!found && BigInt(found.moved) !== 0n;
-              const state = !found ? 'unverified' : sent ? 'paid' : p.nonce < vault.nonce ? 'closed' : p.deadline < vault.now ? 'expired'
+              // Not read yet is different from read and not matching.
+              const loading = p.ref !== null && !vault.payments.has(p.ref);
+              const state = loading ? 'checking' : !found ? 'unverified' : sent ? 'paid' : p.nonce < vault.nonce ? 'closed' : p.deadline < vault.now ? 'expired'
                 : p.approvals.length >= circle.threshold ? 'ready' : 'open';
               const signed = p.approvals.some((a) => a.position === me?.position);
               return (
                 <li key={p.id} className="border-2 border-ink p-4" data-testid={`card-payment-${state}`}>
-                  <p className="display text-2xl">{found ? <Secret seed={seed} handle={found.amount} contract={circle.vault!} allowed={inVault} onRead={markShown} /> : '—'}</p>
+                  <p className="display text-2xl">{found ? <Secret seed={seed} handle={found.amount} contract={circle.vault!} allowed={canRead} onRead={markShown} /> : '—'}</p>
                   <p className="mono mt-1 select-all break-all text-sm">{p.to}</p>
-                  {p.note && <p className="mt-1 break-words">{p.note}</p>}
+                  <Note payment={p} vault={circle.vault!} seed={seed} position={canRead ? me?.position : undefined} />
                   <p className="mt-2 text-sm font-semibold">{t('Signed', 'İmzalayan')} {p.approvals.length}/{circle.threshold}: {p.approvals.map((a) => circle.members[a.position]?.name).join(', ')}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-3">
-                    {state === 'open' && inVault && !signed && <button type="button" className="btn btn-ink" disabled={busy || !shown.has(found!.amount)} onClick={() => sign(p)} data-testid="button-mua-sign">{t('Sign', 'İmzala')}</button>}
+                    {state === 'open' && inVault && !signed && <button type="button" className="btn btn-ink" disabled={busy || asOutsider || !shown.has(found!.amount)} onClick={() => sign(p)} data-testid="button-mua-sign">{t('Sign', 'İmzala')}</button>}
+                    {(state === 'open' || state === 'ready') && <TimeLeft seconds={p.deadline - vault.now} />}
+                    {state === 'checking' && <span role="status">{t('Checking on chain…', 'Zincirde kontrol ediliyor…')}</span>}
                     {state === 'open' && signed && <span className="text-muted-foreground">{t('Waiting for the others.', 'Diğerleri bekleniyor.')}</span>}
                     {state === 'ready' && <button type="button" className="btn btn-ink" disabled={busy} onClick={() => pay(p)} data-testid="button-mua-pay">{t('Send it (needs a wallet)', 'Gönder (cüzdan gerekir)')}</button>}
                     {state === 'paid' && (
                       <>
                         <span className="flex items-center gap-2 bg-teal px-3 py-2 font-bold text-paper"><Check className="size-4" />{t('Executed', 'Gerçekleşti')}</span>
-                        <span className="text-sm">{t('Actually moved:', 'Gerçekte giden:')} <Secret seed={seed} handle={found!.moved} contract={circle.vault!} allowed={inVault} /></span>
+                        <span className="text-sm">{t('Actually moved:', 'Gerçekte giden:')} <Secret seed={seed} handle={found!.moved} contract={circle.vault!} allowed={canRead} /></span>
                         {p.txHash && <Explorer path="tx" value={p.txHash} />}
                       </>
                     )}
@@ -223,6 +247,7 @@ export default function PrivateVault({ circle, me, seed, secretKey, busy, run, u
                     {state === 'expired' && <span className="text-muted-foreground">{t('Expired after 24 hours.', '24 saat dolduğu için süresi geçti.')}</span>}
                     {state === 'unverified' && <span className="text-muted-foreground">{t('Not confirmed on chain. Do not sign.', 'Zincirde doğrulanamadı. İmzalama.')}</span>}
                   </div>
+                  {found && <PqCheck circle={circle} payment={p} verify={(key, signature) => verifyPrivatePayment(key, signature, { vault: circle.vault!, nonce: p.nonce, ref: p.ref!, to: found.to, handle: found.amount, deadline: p.deadline })} />}
                 </li>
               );
             })}

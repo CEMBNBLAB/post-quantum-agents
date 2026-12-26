@@ -64,3 +64,45 @@ export function verifyPrivatePayment(publicKey: Uint8Array, signature: Uint8Arra
     return false;
   }
 }
+
+const ROTATE_DOMAIN = keccak_256(utf8ToBytes('PQA_CIRCLE_ROTATE_V1'));
+const PRIVATE_ROTATE_DOMAIN = keccak_256(utf8ToBytes('PQA_PRIVATE_ROTATE_V1'));
+
+/** Replacing member `member`'s key; must match rotationDigest in both vault contracts. */
+export interface Rotation {
+  vault: string;
+  nonce: number;
+  member: number;
+  newPublicKey: Uint8Array;
+  /** Private circles only: the new view address. */
+  newViewer?: string | null;
+  deadline: number;
+}
+
+export const rotationDigest = (r: Rotation) =>
+  keccak_256(concatBytes(
+    r.newViewer ? PRIVATE_ROTATE_DOMAIN : ROTATE_DOMAIN, word(CHAIN_ID), word(BigInt(r.vault)), word(BigInt(r.nonce)), word(BigInt(r.member)),
+    keccak_256(r.newPublicKey), ...(r.newViewer ? [word(BigInt(r.newViewer))] : []), word(BigInt(r.deadline)),
+  ));
+
+export const signRotation = (secretKey: Uint8Array, rotation: Rotation) => ml_dsa65.sign(rotationDigest(rotation), secretKey);
+
+export function verifyRotation(publicKey: Uint8Array, signature: Uint8Array, rotation: Rotation): boolean {
+  try {
+    return ml_dsa65.verify(signature, rotationDigest(rotation), publicKey);
+  } catch {
+    return false;
+  }
+}
+
+// A member's ML-KEM key (for notes) is signed by their ML-DSA key, so the server cannot swap it.
+const kemDigest = (kemKey: Uint8Array) => keccak_256(concatBytes(utf8ToBytes('PQA_MUA_KEM_V1'), kemKey));
+export const signKemKey = (secretKey: Uint8Array, kemKey: Uint8Array) => ml_dsa65.sign(kemDigest(kemKey), secretKey);
+
+export function verifyKemKey(publicKey: Uint8Array, signature: Uint8Array, kemKey: Uint8Array): boolean {
+  try {
+    return kemKey.length === 1184 && ml_dsa65.verify(signature, kemDigest(kemKey), publicKey);
+  } catch {
+    return false;
+  }
+}
