@@ -12,11 +12,11 @@ Developed by [@CemBNB](https://x.com/CemBNB). [Türkçe](README.tr.md)
 
 [pqagents.fun/wallet](https://pqagents.fun/wallet). Check whether a BNB wallet's ECDSA public key is already public, then create a wallet that spends only with an ML-DSA-65 signature. It runs on **BSC testnet only**; mainnet cannot verify ML-DSA until BEP-736 activates there.
 
-- Per-payment limit and a 24 hour sliding-window cap, enforced by `PQAgentAccount` (v2). Lowering limits is immediate; raising them waits.
+- Per-payment limit and a 24 hour sliding-window cap, enforced by `PQAgentAccount`. Lowering limits is immediate; raising them waits.
 - Optional guardian with its own ML-DSA key: it can only request a new owner key, which takes over after a delay unless the owner cancels. It recovers a lost key; it does not defeat a stolen one, which can cancel recoveries and spend up to the limits.
 - Keys are encrypted in the browser (PBKDF2-SHA-256, 600,000 iterations, AES-256-GCM) with encrypted `.pqa-wallet.json` backups. Memos are sealed with ML-KEM-768 and stay in the browser.
 - **BEP-20 tokens** (`PQAgentAccount` v3): each token has its own per-payment limit and 24 hour cap, and leaves only through `executeTokenTransfer`. `execute` sends no calldata to other addresses, so `transfer`/`approve` cannot bypass the limits. A token with no limit cannot be sent; the first limit applies at once only while the wallet holds none of that token, otherwise it waits. NFTs sent to the wallet cannot be moved. Wallets deployed with v2 keep working for BNB but have no token support.
-- **Gasless relayer** (`POST /api/relay`): set the `RELAYER_PRIVATE_KEY` secret to a dedicated BSC testnet key holding a little tBNB. The server checks the account's bytecode, verifies the ML-DSA-65 signature, simulates the call, then pays the gas, with per-visitor, per-wallet (30/day) and global (300/day) limits held in memory. Without the key, the visitor's own wallet relays. Deploying a wallet always needs a browser wallet.
+- **Gasless relayer** (`POST /api/relay`): set the `RELAYER_PRIVATE_KEY` secret to a dedicated BSC testnet key holding a little tBNB. The server checks the account's bytecode, verifies the ML-DSA-65 signature, simulates the call, then pays the gas, with per-visitor, per-wallet (30/day) and global (300/day) limits held in memory. Without the key, the visitor's own wallet relays. Deploying a wallet always needs a gas-paying account: a browser wallet, or the extension's gas account.
 - The relaying account is ordinary: it pays gas and is not post-quantum.
 
 [pqagents.fun/verify](https://pqagents.fun/verify) checks an ML-DSA-65 signature, or whether a testnet address runs exactly the published bytecode.
@@ -67,7 +67,7 @@ Wallets deployed earlier are still recognised but cannot have agents. [Agent Stu
 
 ### Testnet evidence
 
-[Private vault](https://testnet.bscscan.com/address/0xBF840b6eF559c37B7Be1B938776A6b343d8cD3F5) funded with 100 cUSDC, then a [25 cUSDC payment approved by two ML-DSA signatures](https://testnet.bscscan.com/tx/0x2664ea60eeb8cf0bf4007dead1a7c74cde9a55163a99030726b014189c87120c). The amount does not appear in the transaction.
+[Private vault](https://testnet.bscscan.com/address/0xb4186FD117F63780e8AF7A04815519F1841301A5) funded with 100 cUSDC, then a [25 cUSDC payment approved by two ML-DSA signatures](https://testnet.bscscan.com/tx/0x741f06ae12f6248d0e9b3be6f6aac6483e6bd51d924c6e0d920c5c9b5f7e5a08). The amount does not appear in the transaction.
 
 ```bash
 pnpm install                        # from the repository root
