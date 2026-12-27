@@ -1,43 +1,168 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-/// @title PQAgentAccount
-/// @notice An agent account on BNB Smart Chain whose every action needs an ML-DSA-65 signature,
-///         verified by the BEP-736 precompile (Hooke hard fork).
+/// @title PQAgentAccount (v4): PQ Safe Wallet with scoped post-quantum sub-agents
+/// @notice An account on BNB Smart Chain whose every action needs an ML-DSA-65 signature, verified by the
+///         BEP-736 precompile (Hooke hard fork). Rolling spending caps for BNB and for each BEP-20 token, and
+///         timelocked guardian recovery.
 /// @dev UNAUDITED reference implementation. Testnet only. Deployable on chain 97 only.
-///      There is no recovery path: if the post-quantum key is lost, the funds are locked.
+///      What the guardian can do: ask for a new owner key, which takes effect only after `rotationDelay`
+///      unless the owner cancels. It can never move funds. It recovers a LOST key: whoever holds a stolen
+///      owner key can cancel a recovery, and can spend up to the limits.
+///      BEP-20 tokens leave only through `executeTokenTransfer`, which applies that token's limits. `execute`
+///      sends no calldata to other addresses, so it cannot call `transfer` or `approve`. The account cannot
+///      make other contract calls; NFTs sent to it cannot be moved.
+///      Session agents are further ML-DSA-65 keys the owner delegates to. An agent can only send BNB, with no
+///      calldata, to its own listed targets, within its own per-payment and 24 hour limits, until it expires
+///      or the owner revokes it. Its payments also count against the wallet's limits.
 contract PQAgentAccount {
     address private constant MLDSA65VERIFY = address(0x71);
     bytes32 public constant DOMAIN = keccak256("PQA_AGENT_ACTION_V1");
+    bytes32 public constant ROTATE_DOMAIN = keccak256("PQA_GUARDIAN_ROTATE_V1");
+    bytes32 public constant CANCEL_DOMAIN = keccak256("PQA_CANCEL_ROTATE_V1");
+    bytes32 public constant TOKEN_DOMAIN = keccak256("PQA_TOKEN_TRANSFER_V1");
+    bytes32 public constant SESSION_DOMAIN = keccak256("PQA_SESSION_ACTION_V1");
+    uint256 public constant VERSION = 4;
+    uint256 public constant MAX_AGENT_TARGETS = 10;
+    uint256 public constant MAX_AGENT_LIFETIME = 365 days;
+    uint256 public constant MIN_DELAY = 1 hours;
+    uint256 public constant MAX_DELAY = 30 days;
+    /// Payments that can be live inside one period; keeps the cost of expiring them bounded.
+    uint256 public constant MAX_LIVE_SPENDS = 64;
 
+    struct Spend {
+        uint64 time;
+        uint192 amount;
+    }
+
+    struct Window {
+        uint256 head;
+        uint256 tail;
+        uint256 total;
+        mapping(uint256 => Spend) spends;
+    }
+
+    struct Queued {
+        uint256 limit;
+        uint256 periodLimit;
+        uint64 readyAt;
+        uint64 epoch;
+    }
+
+    struct Session {
+        uint256 perTxLimit;
+        uint256 dailyLimit;
+        uint64 expiresAt;
+        uint64 epoch;
+        uint32 generation;
+    }
+
+    // Slots 0-3 keep the v1 layout.
     bytes32 public publicKeyHash;
     uint256 public limit;
     uint256 public nonce;
     mapping(address => bool) public allowed;
 
+    /// True if the account was created without a fixed recipient: plain transfers may go anywhere.
+    bool public anyRecipient;
+    /// Zero means no period cap.
+    uint256 public periodLimit;
+    uint256 public periodDuration;
+    Window private nativeWindow;
+
+    bytes32 public guardianKeyHash;
+    uint256 public rotationDelay;
+    bytes32 public pendingKeyHash;
+    uint256 public pendingKeyReadyAt;
+    uint256 public guardianNonce;
+
+    /// A queued loosening of the limits. `readyAt` is zero when nothing is queued.
+    uint256 public pendingLimit;
+    uint256 public pendingPeriodLimit;
+    uint256 public pendingLimitsReadyAt;
+
+    /// Per BEP-20 token, in the token's smallest unit. A token with no limit cannot be sent.
+    mapping(address => uint256) public tokenLimit;
+    /// Zero means no period cap for that token.
+    mapping(address => uint256) public tokenPeriodLimit;
+    mapping(address => Window) private tokenWindows;
+    mapping(address => Queued) private queuedTokenLimits;
+    /// Moves on when a guardian rotation replaces the key, which drops what the old key queued.
+    uint64 private keyEpoch;
+
+    mapping(bytes32 => Session) private sessions;
+    /// Keyed by generation, so registering an agent again starts from an empty target list.
+    mapping(bytes32 => mapping(uint32 => mapping(address => bool))) private sessionTargets;
+    /// Never reset, so an old signature cannot be replayed after revoking and registering again.
+    mapping(bytes32 => uint256) private agentNonces;
+    mapping(bytes32 => Window) private agentWindows;
+
+    event AgentAdded(bytes32 indexed agentKeyHash, uint256 perTxLimit, uint256 dailyLimit, uint64 expiresAt);
+    event AgentTarget(bytes32 indexed agentKeyHash, address indexed target);
+    event AgentRevoked(bytes32 indexed agentKeyHash);
+    event AgentPaid(bytes32 indexed agentKeyHash, uint256 indexed agentNonce, address indexed target, uint256 value);
     event Executed(uint256 indexed nonce, address indexed target, uint256 value);
+    event TokenSent(uint256 indexed nonce, address indexed token, address indexed to, uint256 amount);
+    event TokenLimitsSet(address indexed token, uint256 limit, uint256 periodLimit);
+    event TokenLimitsQueued(address indexed token, uint256 limit, uint256 periodLimit, uint256 readyAt);
     event RecipientSet(address indexed recipient, bool isAllowed);
-    event LimitSet(uint256 limit);
+    event LimitsSet(uint256 limit, uint256 periodLimit);
+    event LimitsQueued(uint256 limit, uint256 periodLimit, uint256 readyAt);
     event KeyRotated(bytes32 publicKeyHash);
+    event RotationRequested(bytes32 newKeyHash, uint256 readyAt);
+    event RotationCancelled(bytes32 newKeyHash);
+    event GuardianRemoved();
 
     error Expired();
     error WrongKey();
     error OverLimit();
+    error OverPeriodLimit();
+    error TooManyPayments();
     error NotAllowed();
     error BadSignature();
     error CallFailed();
     error OnlySelf();
     error UnsupportedChain();
+    error BadPolicy();
+    error NoGuardian();
+    error NothingPending();
+    error TooEarly();
+    error CalldataNotAllowed();
+    error NotAToken();
+    error UnknownAgent();
+    error AgentExpired();
 
-    constructor(bytes32 publicKeyHash_, uint256 limit_, address recipient) payable {
+    constructor(
+        bytes32 publicKeyHash_,
+        uint256 limit_,
+        address recipient,
+        uint256 periodLimit_,
+        uint256 periodDuration_,
+        bytes32 guardianKeyHash_,
+        uint256 rotationDelay_
+    ) payable {
         // Elsewhere 0x71 is missing or is something else (ArbWasm on Arbitrum chains), which would lock funds.
         if (block.chainid != 97) revert UnsupportedChain();
+        if (publicKeyHash_ == bytes32(0)) revert BadPolicy();
+        if (periodLimit_ != 0 && (periodDuration_ < MIN_DELAY || periodDuration_ > MAX_DELAY)) revert BadPolicy();
+        if (rotationDelay_ != 0 && (rotationDelay_ < MIN_DELAY || rotationDelay_ > MAX_DELAY)) revert BadPolicy();
+        if (guardianKeyHash_ != bytes32(0) && (guardianKeyHash_ == publicKeyHash_ || rotationDelay_ == 0)) {
+            revert BadPolicy();
+        }
         publicKeyHash = publicKeyHash_;
         limit = limit_;
-        allowed[recipient] = true;
+        periodLimit = periodLimit_;
+        periodDuration = periodDuration_;
+        guardianKeyHash = guardianKeyHash_;
+        rotationDelay = rotationDelay_;
+        if (recipient == address(0)) {
+            anyRecipient = true;
+        } else {
+            allowed[recipient] = true;
+            emit RecipientSet(recipient, true);
+        }
         emit KeyRotated(publicKeyHash_);
-        emit LimitSet(limit_);
-        emit RecipientSet(recipient, true);
+        emit LimitsSet(limit_, periodLimit_);
     }
 
     receive() external payable {}
@@ -53,8 +178,8 @@ contract PQAgentAccount {
     }
 
     /// @notice Anyone may relay (and pay gas for) an action; only the post-quantum key can authorise it.
-    /// @dev Calls to allowed recipients may carry any signed calldata. The value limit does not
-    ///      cover token amounts encoded in calldata, so do not allowlist token contracts.
+    /// @dev Calldata is accepted only for this account's own policy functions. To any other address this
+    ///      sends BNB and nothing else.
     function execute(
         bytes calldata publicKey,
         bytes calldata signature,
@@ -65,21 +190,352 @@ contract PQAgentAccount {
     ) external {
         if (block.timestamp > deadline) revert Expired();
         if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
-        if (value > limit) revert OverLimit();
-        if (target != address(this) && !allowed[target]) revert NotAllowed();
+        if (target == address(this)) {
+            if (value != 0) revert NotAllowed();
+        } else {
+            if (data.length != 0) revert CalldataNotAllowed();
+            if (value > limit) revert OverLimit();
+            if (!allowed[target] && !anyRecipient) revert NotAllowed();
+        }
 
         uint256 current = nonce;
-        bytes32 digest = actionDigest(target, value, data, current, deadline);
-        (bool ok, bytes memory result) = MLDSA65VERIFY.staticcall(abi.encodePacked(publicKey, digest, signature));
-        if (!ok || result.length != 32 || abi.decode(result, (uint256)) != 1) revert BadSignature();
-
+        _verify(publicKey, actionDigest(target, value, data, current, deadline), signature);
         nonce = current + 1;
-        (bool success,) = target.call{value: value}(data);
-        if (!success) revert CallFailed();
+        if (target != address(this)) _spend(nativeWindow, periodLimit, value, _window());
+
+        (bool success, bytes memory reason) = target.call{value: value}(data);
+        if (!success) {
+            // Keep the reason of a rejected policy change.
+            if (target == address(this) && reason.length != 0) {
+                assembly {
+                    revert(add(reason, 32), mload(reason))
+                }
+            }
+            revert CallFailed();
+        }
         emit Executed(current, target, value);
     }
 
-    // Policy changes are only possible through a post-quantum signed `execute` targeting this contract.
+    // ---- Session agents ----
+
+    function agentDigest(bytes32 agentKeyHash, address target, uint256 value, uint256 agentNonce, uint256 deadline)
+        public
+        view
+        returns (bytes32)
+    {
+        return keccak256(
+            abi.encode(SESSION_DOMAIN, block.chainid, address(this), agentKeyHash, agentNonce, target, value, deadline)
+        );
+    }
+
+    /// @notice A payment signed by a session agent's own ML-DSA-65 key. Anyone may relay it.
+    function executeAsAgent(
+        bytes calldata publicKey,
+        bytes calldata signature,
+        address target,
+        uint256 value,
+        uint256 deadline
+    ) external {
+        if (block.timestamp > deadline) revert Expired();
+        bytes32 agent = keccak256(publicKey);
+        Session storage s = sessions[agent];
+        if (s.perTxLimit == 0 || s.epoch != keyEpoch) revert UnknownAgent();
+        if (block.timestamp >= s.expiresAt) revert AgentExpired();
+        if (!sessionTargets[agent][s.generation][target] || (!anyRecipient && !allowed[target])) revert NotAllowed();
+        if (value == 0 || value > s.perTxLimit || value > limit) revert OverLimit();
+
+        uint256 current = agentNonces[agent];
+        _verify(publicKey, agentDigest(agent, target, value, current, deadline), signature);
+        agentNonces[agent] = current + 1;
+        _spend(agentWindows[agent], s.dailyLimit, value, 1 days);
+        if (periodLimit != 0) {
+            _spend(nativeWindow, periodLimit, value, _window());
+            // Agents may fill only half of the wallet's payment slots, so they cannot lock the owner out.
+            if (nativeWindow.tail - nativeWindow.head > MAX_LIVE_SPENDS / 2) revert TooManyPayments();
+        }
+
+        (bool success,) = target.call{value: value}("");
+        if (!success) revert CallFailed();
+        emit AgentPaid(agent, current, target, value);
+    }
+
+    /// @notice Delegates to an agent key with one allowed target. Registering it again replaces its policy.
+    function addSessionAgent(
+        bytes32 agentKeyHash,
+        address allowedTarget,
+        uint256 perTxLimit,
+        uint256 dailyLimit,
+        uint64 expiresAt
+    ) external onlySelf {
+        uint32 generation = _addAgent(agentKeyHash, perTxLimit, dailyLimit, expiresAt);
+        _addTarget(agentKeyHash, generation, allowedTarget);
+    }
+
+    /// @notice The same with a list of up to `MAX_AGENT_TARGETS` allowed targets.
+    function addSessionAgentList(
+        bytes32 agentKeyHash,
+        address[] calldata allowedTargets,
+        uint256 perTxLimit,
+        uint256 dailyLimit,
+        uint64 expiresAt
+    ) external onlySelf {
+        if (allowedTargets.length == 0 || allowedTargets.length > MAX_AGENT_TARGETS) revert BadPolicy();
+        uint32 generation = _addAgent(agentKeyHash, perTxLimit, dailyLimit, expiresAt);
+        for (uint256 i = 0; i < allowedTargets.length; i++) {
+            _addTarget(agentKeyHash, generation, allowedTargets[i]);
+        }
+    }
+
+    /// @notice The kill switch: from this block on, nothing the agent signed or signs is accepted.
+    function revokeSessionAgent(bytes32 agentKeyHash) external onlySelf {
+        Session storage s = sessions[agentKeyHash];
+        if (s.perTxLimit == 0) revert UnknownAgent();
+        s.perTxLimit = 0;
+        emit AgentRevoked(agentKeyHash);
+    }
+
+    /// @notice An agent's policy. `active` is false once revoked or after the owner key changed; an active
+    ///         agent still stops at `expiresAt`.
+    function agentSession(bytes32 agentKeyHash)
+        external
+        view
+        returns (bool active, uint256 perTxLimit, uint256 dailyLimit, uint64 expiresAt, uint256 spent, uint256 agentNonce)
+    {
+        Session storage s = sessions[agentKeyHash];
+        active = s.perTxLimit != 0 && s.epoch == keyEpoch;
+        return (active, s.perTxLimit, s.dailyLimit, s.expiresAt, _spent(agentWindows[agentKeyHash], 1 days), agentNonces[agentKeyHash]);
+    }
+
+    function agentTargetAllowed(bytes32 agentKeyHash, address target) external view returns (bool) {
+        return sessionTargets[agentKeyHash][sessions[agentKeyHash].generation][target];
+    }
+
+    function _addAgent(bytes32 agentKeyHash, uint256 perTxLimit, uint256 dailyLimit, uint64 expiresAt)
+        private
+        returns (uint32 generation)
+    {
+        if (agentKeyHash == bytes32(0) || agentKeyHash == publicKeyHash || agentKeyHash == guardianKeyHash) {
+            revert BadPolicy();
+        }
+        if (perTxLimit == 0 || dailyLimit < perTxLimit) revert BadPolicy();
+        if (expiresAt <= block.timestamp || expiresAt > block.timestamp + MAX_AGENT_LIFETIME) revert BadPolicy();
+        generation = sessions[agentKeyHash].generation + 1;
+        sessions[agentKeyHash] = Session(perTxLimit, dailyLimit, expiresAt, keyEpoch, generation);
+        emit AgentAdded(agentKeyHash, perTxLimit, dailyLimit, expiresAt);
+    }
+
+    function _addTarget(bytes32 agentKeyHash, uint32 generation, address target) private {
+        if (target == address(0) || target == address(this)) revert BadPolicy();
+        sessionTargets[agentKeyHash][generation][target] = true;
+        emit AgentTarget(agentKeyHash, target);
+    }
+
+    // ---- BEP-20 tokens ----
+
+    function tokenDigest(address token, address to, uint256 amount, uint256 actionNonce, uint256 deadline)
+        public
+        view
+        returns (bytes32)
+    {
+        return keccak256(
+            abi.encode(TOKEN_DOMAIN, block.chainid, address(this), actionNonce, token, to, amount, deadline)
+        );
+    }
+
+    /// @notice Sends a BEP-20 token within that token's limits. Anyone may relay it.
+    function executeTokenTransfer(
+        bytes calldata publicKey,
+        bytes calldata signature,
+        address token,
+        address to,
+        uint256 amount,
+        uint256 deadline
+    ) external {
+        if (block.timestamp > deadline) revert Expired();
+        if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
+        if (token == address(this) || token.code.length == 0) revert NotAToken();
+        if (to == address(0) || (!anyRecipient && !allowed[to])) revert NotAllowed();
+        if (amount > tokenLimit[token]) revert OverLimit();
+        if (tokenLimit[token] == 0) revert NotAllowed();
+
+        uint256 current = nonce;
+        _verify(publicKey, tokenDigest(token, to, amount, current, deadline), signature);
+        nonce = current + 1;
+        _spend(tokenWindows[token], tokenPeriodLimit[token], amount, _window());
+
+        // transfer(address,uint256). Some tokens return nothing instead of true.
+        (bool success, bytes memory result) = token.call(abi.encodeWithSelector(0xa9059cbb, to, amount));
+        if (!success || (result.length != 0 && !abi.decode(result, (bool)))) revert CallFailed();
+        emit TokenSent(current, token, to, amount);
+    }
+
+    /// @notice Sets a token's per-payment limit and period cap; a limit of zero blocks the token.
+    /// @dev Tightening applies at once. So does the first limit of a token the account holds none of, as
+    ///      there is nothing to take yet. Every other loosening waits for the delay.
+    function setTokenLimits(address token, uint256 newLimit, uint256 newPeriodLimit) external onlySelf {
+        if (token == address(this) || token.code.length == 0) revert NotAToken();
+        uint256 oldLimit = tokenLimit[token];
+        uint256 oldPeriod = tokenPeriodLimit[token];
+        bool loosens;
+        if (newLimit == 0) {
+            newPeriodLimit = 0;
+        } else if (oldLimit == 0) {
+            (bool ok, bytes memory held) = token.staticcall(abi.encodeWithSelector(0x70a08231, address(this)));
+            if (!ok || held.length != 32) revert NotAToken();
+            loosens = abi.decode(held, (uint256)) != 0;
+        } else {
+            loosens = newLimit > oldLimit || (oldPeriod != 0 && (newPeriodLimit == 0 || newPeriodLimit > oldPeriod));
+        }
+        if (loosens) {
+            uint256 readyAt = block.timestamp + _wait();
+            queuedTokenLimits[token] = Queued(newLimit, newPeriodLimit, uint64(readyAt), keyEpoch);
+            emit TokenLimitsQueued(token, newLimit, newPeriodLimit, readyAt);
+        } else {
+            delete queuedTokenLimits[token];
+            _setTokenLimits(token, newLimit, newPeriodLimit);
+        }
+    }
+
+    function applyTokenLimits(address token) external {
+        (uint256 newLimit, uint256 newPeriodLimit, uint256 readyAt) = pendingTokenLimits(token);
+        if (readyAt == 0) revert NothingPending();
+        if (block.timestamp < readyAt) revert TooEarly();
+        delete queuedTokenLimits[token];
+        _setTokenLimits(token, newLimit, newPeriodLimit);
+    }
+
+    /// @notice The queued limits of a token; `readyAt` is zero when nothing is queued.
+    function pendingTokenLimits(address token)
+        public
+        view
+        returns (uint256 newLimit, uint256 newPeriodLimit, uint256 readyAt)
+    {
+        Queued storage q = queuedTokenLimits[token];
+        if (q.readyAt == 0 || q.epoch != keyEpoch) return (0, 0, 0);
+        return (q.limit, q.periodLimit, q.readyAt);
+    }
+
+    function _setTokenLimits(address token, uint256 newLimit, uint256 newPeriodLimit) private {
+        tokenLimit[token] = newLimit;
+        tokenPeriodLimit[token] = newPeriodLimit;
+        emit TokenLimitsSet(token, newLimit, newPeriodLimit);
+    }
+
+    // ---- Spending caps: an exact sliding window over the last `_window()` seconds ----
+
+    function _window() private view returns (uint256) {
+        return periodDuration == 0 ? 1 days : periodDuration;
+    }
+
+    function _wait() private view returns (uint256) {
+        return rotationDelay == 0 ? 1 days : rotationDelay;
+    }
+
+    function _spend(Window storage w, uint256 cap, uint256 value, uint256 duration) private {
+        if (cap == 0 || value == 0) return;
+        uint256 first = w.head;
+        while (first < w.tail && w.spends[first].time + duration <= block.timestamp) {
+            w.total -= w.spends[first].amount;
+            delete w.spends[first];
+            first++;
+        }
+        w.head = first;
+        if (value > type(uint192).max || w.total + value > cap) revert OverPeriodLimit();
+        if (w.tail - first >= MAX_LIVE_SPENDS) revert TooManyPayments();
+        w.spends[w.tail++] = Spend(uint64(block.timestamp), uint192(value));
+        w.total += value;
+    }
+
+    function _spent(Window storage w, uint256 duration) private view returns (uint256 total) {
+        total = w.total;
+        for (uint256 i = w.head; i < w.tail && w.spends[i].time + duration <= block.timestamp; i++) {
+            total -= w.spends[i].amount;
+        }
+    }
+
+    /// @notice BNB sent during the last `periodDuration` seconds.
+    function periodSpent() public view returns (uint256) {
+        return _spent(nativeWindow, _window());
+    }
+
+    /// @notice Amount of a token sent during the window.
+    function tokenPeriodSpent(address token) external view returns (uint256) {
+        return _spent(tokenWindows[token], _window());
+    }
+
+    /// @notice When the oldest BNB payment still counted was sent; zero if none is.
+    function periodStart() external view returns (uint256) {
+        uint256 duration = _window();
+        for (uint256 i = nativeWindow.head; i < nativeWindow.tail; i++) {
+            if (nativeWindow.spends[i].time + duration > block.timestamp) return nativeWindow.spends[i].time;
+        }
+        return 0;
+    }
+
+    // ---- Guardian recovery ----
+
+    function rotationDigest(bytes32 newKeyHash, uint256 deadline) public view returns (bytes32) {
+        return keccak256(abi.encode(ROTATE_DOMAIN, block.chainid, address(this), guardianNonce, newKeyHash, deadline));
+    }
+
+    function cancelDigest(uint256 deadline) public view returns (bytes32) {
+        return keccak256(
+            abi.encode(CANCEL_DOMAIN, block.chainid, address(this), guardianNonce, pendingKeyHash, deadline)
+        );
+    }
+
+    /// @notice The guardian asks for a new owner key. Nothing changes until `executeRotate`.
+    function requestRotate(bytes calldata guardianKey, bytes calldata signature, bytes32 newKeyHash, uint256 deadline)
+        external
+    {
+        if (block.timestamp > deadline) revert Expired();
+        if (guardianKeyHash == bytes32(0)) revert NoGuardian();
+        if (keccak256(guardianKey) != guardianKeyHash) revert WrongKey();
+        if (newKeyHash == bytes32(0) || newKeyHash == publicKeyHash || newKeyHash == guardianKeyHash) {
+            revert BadPolicy();
+        }
+        _verify(guardianKey, rotationDigest(newKeyHash, deadline), signature);
+        guardianNonce++;
+        pendingKeyHash = newKeyHash;
+        pendingKeyReadyAt = block.timestamp + rotationDelay;
+        emit RotationRequested(newKeyHash, pendingKeyReadyAt);
+    }
+
+    /// @notice The owner refuses a requested rotation, at any time before it is executed.
+    function cancelRotate(bytes calldata publicKey, bytes calldata signature, uint256 deadline) external {
+        if (block.timestamp > deadline) revert Expired();
+        if (pendingKeyHash == bytes32(0)) revert NothingPending();
+        if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
+        _verify(publicKey, cancelDigest(deadline), signature);
+        _clearRotation();
+    }
+
+    /// @notice Anyone may complete a rotation once the delay has passed without a cancellation.
+    function executeRotate() external {
+        bytes32 next = pendingKeyHash;
+        if (next == bytes32(0)) revert NothingPending();
+        if (block.timestamp < pendingKeyReadyAt) revert TooEarly();
+        publicKeyHash = next;
+        delete pendingKeyHash;
+        delete pendingKeyReadyAt;
+        delete pendingLimitsReadyAt; // queued by the old key
+        keyEpoch++; // and so were any token limits, and its agents
+        guardianNonce++;
+        nonce++; // signatures from the old key are dead
+        emit KeyRotated(next);
+    }
+
+    function _clearRotation() private {
+        bytes32 dropped = pendingKeyHash;
+        if (dropped == bytes32(0)) return;
+        delete pendingKeyHash;
+        delete pendingKeyReadyAt;
+        guardianNonce++;
+        emit RotationCancelled(dropped);
+    }
+
+    // ---- Policy: only through a post-quantum signed `execute` targeting this contract ----
+
     modifier onlySelf() {
         if (msg.sender != address(this)) revert OnlySelf();
         _;
@@ -90,13 +546,51 @@ contract PQAgentAccount {
         emit RecipientSet(recipient, isAllowed);
     }
 
-    function setLimit(uint256 newLimit) external onlySelf {
-        limit = newLimit;
-        emit LimitSet(newLimit);
+    /// @notice Tightening applies at once. Loosening waits for the delay, so a thief cannot lift the caps
+    ///         and empty the account in one step.
+    function setLimits(uint256 newLimit, uint256 newPeriodLimit) external onlySelf {
+        bool loosens = newLimit > limit || (periodLimit != 0 && (newPeriodLimit == 0 || newPeriodLimit > periodLimit));
+        if (newPeriodLimit != 0 && periodDuration == 0) revert BadPolicy();
+        if (loosens) {
+            pendingLimit = newLimit;
+            pendingPeriodLimit = newPeriodLimit;
+            pendingLimitsReadyAt = block.timestamp + _wait();
+            emit LimitsQueued(newLimit, newPeriodLimit, pendingLimitsReadyAt);
+        } else {
+            limit = newLimit;
+            periodLimit = newPeriodLimit;
+            delete pendingLimitsReadyAt;
+            emit LimitsSet(newLimit, newPeriodLimit);
+        }
+    }
+
+    function applyLimits() external {
+        if (pendingLimitsReadyAt == 0) revert NothingPending();
+        if (block.timestamp < pendingLimitsReadyAt) revert TooEarly();
+        limit = pendingLimit;
+        periodLimit = pendingPeriodLimit;
+        delete pendingLimitsReadyAt;
+        emit LimitsSet(limit, periodLimit);
     }
 
     function rotateKey(bytes32 newPublicKeyHash) external onlySelf {
+        if (newPublicKeyHash == bytes32(0) || newPublicKeyHash == guardianKeyHash) revert BadPolicy();
+        _clearRotation();
+        keyEpoch++; // agents and queued token limits end with the old key
         publicKeyHash = newPublicKeyHash;
         emit KeyRotated(newPublicKeyHash);
+    }
+
+    /// @notice Removing a guardian takes effect at once. It gives a thief nothing: the owner key can already
+    ///         cancel every recovery.
+    function removeGuardian() external onlySelf {
+        _clearRotation();
+        delete guardianKeyHash;
+        emit GuardianRemoved();
+    }
+
+    function _verify(bytes calldata publicKey, bytes32 digest, bytes calldata signature) private view {
+        (bool ok, bytes memory result) = MLDSA65VERIFY.staticcall(abi.encodePacked(publicKey, digest, signature));
+        if (!ok || result.length != 32 || abi.decode(result, (uint256)) != 1) revert BadSignature();
     }
 }

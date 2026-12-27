@@ -106,3 +106,25 @@ export function verifyKemKey(publicKey: Uint8Array, signature: Uint8Array, kemKe
     return false;
   }
 }
+
+const PREPARE_DOMAIN = keccak_256(utf8ToBytes('PQA_PRIVATE_PREPARE_V1'));
+
+/** A member's permission to create one encrypted payment slot; matches PQAgentPrivateCircle.prepareDigest. */
+export const prepareDigest = (vault: string, to: string, handle: string) =>
+  keccak_256(concatBytes(PREPARE_DOMAIN, word(CHAIN_ID), word(BigInt(vault)), word(BigInt(to)), word(BigInt(handle))));
+
+/** What a member signs to let the server record the vault address or a payment's transaction. */
+export const vaultRecordDigest = (circleId: string, vault: string) =>
+  keccak_256(utf8ToBytes(`PQA_MUA_RECORD_VAULT_V1|${circleId}|${vault.toLowerCase()}`));
+export const transactionRecordDigest = (circleId: string, paymentId: number, txHash: string) =>
+  keccak_256(utf8ToBytes(`PQA_MUA_RECORD_TX_V1|${circleId}|${paymentId}|${txHash.toLowerCase()}`));
+
+export const signDigest = (secretKey: Uint8Array, digest: Uint8Array) => ml_dsa65.sign(digest, secretKey);
+
+export function verifyDigest(publicKey: Uint8Array, signature: Uint8Array, digest: Uint8Array): boolean {
+  try {
+    return ml_dsa65.verify(signature, digest, publicKey);
+  } catch {
+    return false;
+  }
+}

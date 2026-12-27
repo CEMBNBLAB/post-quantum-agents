@@ -2,7 +2,7 @@
 // Holding the invite link is what gives access; money moves only when the contract accepts enough signatures.
 import { randomBytes } from "node:crypto";
 import { Router, type IRouter, type Response } from "express";
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray } from "drizzle-orm";
 import {
   db, muaApprovalsTable, muaCirclesTable, muaMembersTable, muaPaymentsTable, muaRotationApprovalsTable, muaRotationsTable,
 } from "@workspace/db";
@@ -11,8 +11,11 @@ import {
   SetMuaTransactionBody, SetMuaVaultBody,
 } from "@workspace/api-zod";
 import { fromBase64 } from "@workspace/hub-protocol";
-import { keyHash, verifyKemKey, verifyPayment, verifyPrivatePayment, verifyRotation } from "@workspace/hub-protocol/circle";
+import {
+  keyHash, transactionRecordDigest, vaultRecordDigest, verifyDigest, verifyKemKey, verifyPayment, verifyPrivatePayment, verifyRotation,
+} from "@workspace/hub-protocol/circle";
 import { requireSameOrigin } from "../lib/hubSession";
+import { isAcceptableNote } from "../lib/security";
 
 const router: IRouter = Router();
 
@@ -20,7 +23,6 @@ const MAX_MEMBERS = 5;
 const MAX_CIRCLES = 5000;
 const MAX_PAYMENTS = 50;
 const MAX_ROTATIONS = 20;
-const MAX_PLAIN_NOTE = 120;
 const RPC = process.env["BSC_TESTNET_RPC"] ?? "https://data-seed-prebsc-1-s1.bnbchain.org:8545";
 const WEEK = 7 * 24 * 60 * 60;
 
@@ -55,6 +57,7 @@ async function view(id: string) {
     threshold: circle.threshold,
     vault: circle.vault,
     private: circle.private,
+    inviteExpiresAt: circle.inviteExpiresAt?.toISOString() ?? null,
     members: members.map(({ position, name, publicKey, viewer, kemKey, kemSignature }) => ({ position, name, publicKey, viewer, kemKey, kemSignature })),
     rotations: rotations.map((r) => ({
       id: r.id, position: r.position, nonce: r.nonce, deadline: r.deadline, publicKey: r.publicKey, viewer: r.viewer, applied: r.applied,
@@ -134,7 +137,8 @@ router.post("/mua/circles", async (req, res): Promise<void> => {
   if (isPrivate && !body.data.member.viewer) return fail(res, 400, "invalid_input");
   const id = randomBytes(16).toString("base64url");
   await db.transaction(async (tx) => {
-    await tx.insert(muaCirclesTable).values({ id, name: body.data.name, threshold: body.data.threshold, private: isPrivate });
+    const inviteExpiresAt = body.data.inviteHours ? new Date(Date.now() + body.data.inviteHours * 3600_000) : null;
+    await tx.insert(muaCirclesTable).values({ id, name: body.data.name, threshold: body.data.threshold, private: isPrivate, inviteExpiresAt });
     await tx.insert(muaMembersTable).values({ circleId: id, position: 0, ...body.data.member });
   });
   await send(res, id);
@@ -154,6 +158,7 @@ router.post("/mua/circles/:circleId/members", async (req, res): Promise<void> =>
   if (circle.private && !body.data.viewer) return fail(res, 400, "invalid_input");
   const members = await membersOf(id);
   if (!members.some((m) => m.publicKey === body.data.publicKey)) {
+    if (circle.inviteExpiresAt && circle.inviteExpiresAt < new Date()) return fail(res, 409, "invite_expired");
     if (members.length >= MAX_MEMBERS) return fail(res, 409, "circle_full");
     // Two people joining at once collide on the primary key; the loser just tries again.
     const added = await db.insert(muaMembersTable)
@@ -163,6 +168,17 @@ router.post("/mua/circles/:circleId/members", async (req, res): Promise<void> =>
   await send(res, id);
 });
 
+/** True if the circle member at `position` signed this digest. */
+async function signedRecord(circleId: string, position: number, signature: string, digest: Uint8Array) {
+  const member = (await membersOf(circleId))[position];
+  try {
+    return !!member && verifyDigest(fromBase64(member.publicKey), fromBase64(signature), digest);
+  } catch {
+    return false;
+  }
+}
+
+// Recording the vault closes the circle: it needs a member's signature, and the chain must show their keys.
 router.put("/mua/circles/:circleId/vault", async (req, res): Promise<void> => {
   const id = param(req.params.circleId);
   const body = SetMuaVaultBody.safeParse(req.body);
@@ -170,8 +186,23 @@ router.put("/mua/circles/:circleId/vault", async (req, res): Promise<void> => {
   const circle = await findCircle(id);
   if (!circle) return fail(res, 404, "not_found");
   if (circle.vault) return fail(res, 409, "vault_exists");
-  // Browsers check the contract's code, members and threshold on chain before trusting this address.
-  await db.update(muaCirclesTable).set({ vault: body.data.vault }).where(eq(muaCirclesTable.id, id));
+  const { vault, position, signature } = body.data;
+  if (!(await signedRecord(id, position, signature, vaultRecordDigest(id, vault)))) return fail(res, 401, "bad_signature");
+  const members = await membersOf(id);
+  let onChain: string[];
+  try {
+    onChain = await readWords(vault, "members()");
+  } catch {
+    return fail(res, 502, "chain_unreachable");
+  }
+  const matches = onChain.length >= circle.threshold && onChain.length <= members.length
+    && onChain.every((hash, i) => hash === keyHash(fromBase64(members[i]!.publicKey)));
+  if (!matches || position >= onChain.length) return fail(res, 409, "vault_mismatch");
+  await db.transaction(async (tx) => {
+    // Anyone who joined after the deployment is not in the vault and leaves the list.
+    await tx.delete(muaMembersTable).where(and(eq(muaMembersTable.circleId, id), gte(muaMembersTable.position, onChain.length)));
+    await tx.update(muaCirclesTable).set({ vault }).where(eq(muaCirclesTable.id, id));
+  });
   await send(res, id);
 });
 
@@ -187,7 +218,7 @@ router.post("/mua/circles/:circleId/payments", async (req, res): Promise<void> =
   const value = circle.private ? "0" : body.data.value;
   const now = Math.floor(Date.now() / 1000);
   if (deadline < now || deadline > now + WEEK) return fail(res, 400, "bad_deadline");
-  if (!note.startsWith("enc1:") && note.length > MAX_PLAIN_NOTE) return fail(res, 400, "invalid_input");
+  if (!isAcceptableNote(note)) return fail(res, 400, "note_not_encrypted");
   const member = (await membersOf(id))[position];
   if (!member || !signedByMember(member.publicKey, signature, circle.private, { vault: circle.vault, nonce, to, value, deadline, ref, handle })) {
     return fail(res, 401, "bad_signature");
@@ -234,7 +265,9 @@ router.put("/mua/circles/:circleId/payments/:paymentId/transaction", async (req,
   if (!body.success) return fail(res, 400, "invalid_input");
   const payment = await findPayment(id, req.params.paymentId);
   if (!payment) return fail(res, 404, "not_found");
-  await db.update(muaPaymentsTable).set({ txHash: body.data.txHash }).where(eq(muaPaymentsTable.id, payment.id));
+  const { txHash, position, signature } = body.data;
+  if (!(await signedRecord(id, position, signature, transactionRecordDigest(id, payment.id, txHash)))) return fail(res, 401, "bad_signature");
+  await db.update(muaPaymentsTable).set({ txHash }).where(eq(muaPaymentsTable.id, payment.id));
   await send(res, id);
 });
 

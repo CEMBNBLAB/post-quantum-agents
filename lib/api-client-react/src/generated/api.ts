@@ -45,7 +45,12 @@ import type {
   MuaPaymentInput,
   MuaRotationInput,
   MuaTransactionInput,
-  MuaVaultInput
+  MuaVaultInput,
+  RegisterAgentInput,
+  RegisterAgentResult,
+  RegistryEntry,
+  RelayActionInput,
+  RelayResult
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -94,6 +99,352 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetRelayStatusUrl = () => {
+
+
+
+
+  return `/api/relay`
+}
+
+/**
+ * @summary Whether gasless relaying is available
+ */
+export const getRelayStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<RelayResult> => {
+
+  return customFetch<RelayResult>(getGetRelayStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetRelayStatusQueryKey = () => {
+    return [
+    `/api/relay`
+    ] as const;
+    }
+
+
+export const getGetRelayStatusQueryOptions = <TData = Awaited<ReturnType<typeof getRelayStatus>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRelayStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRelayStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRelayStatus>>> = ({ signal }) => getRelayStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRelayStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetRelayStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getRelayStatus>>>
+export type GetRelayStatusQueryError = ErrorType<unknown>
+
+
+/** @summary Whether gasless relaying is available */
+export function useGetRelayStatus<TData = Awaited<ReturnType<typeof getRelayStatus>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRelayStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRelayStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getRelayStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Whether gasless relaying is available */
+export function useGetRelayStatus<TData = Awaited<ReturnType<typeof getRelayStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRelayStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRelayStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getRelayStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Whether gasless relaying is available */
+export function useGetRelayStatus<TData = Awaited<ReturnType<typeof getRelayStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRelayStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Whether gasless relaying is available */
+export function useGetRelayStatus<TData = Awaited<ReturnType<typeof getRelayStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRelayStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetRelayStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRelayActionUrl = () => {
+
+
+
+
+  return `/api/relay`
+}
+
+/**
+ * @summary Pay the gas for an ML-DSA-65 signed wallet action
+ */
+export const relayAction = async (relayActionInput: RelayActionInput, options?: Parameters<typeof customFetch>[1]): Promise<RelayResult> => {
+
+  return customFetch<RelayResult>(getRelayActionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(relayActionInput)
+  }
+);}
+
+
+
+
+
+export const getRelayActionMutationKey = () => ['relayAction'] as const;
+
+export const getRelayActionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof relayAction>>, TError,RelayActionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof relayAction>>, TError,RelayActionMutationVariables, TContext> => {
+
+const mutationKey = getRelayActionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof relayAction>>, RelayActionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  relayAction(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RelayActionMutationResult = NonNullable<Awaited<ReturnType<typeof relayAction>>>
+    export type RelayActionMutationBody = BodyType<RelayActionInput>
+    export type RelayActionMutationError = ErrorType<unknown>
+    export type RelayActionMutationVariables = {data: BodyType<RelayActionInput>}
+
+    /** @summary Pay the gas for an ML-DSA-65 signed wallet action */
+export const useRelayAction = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof relayAction>>, TError,RelayActionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof relayAction>>,
+        TError,
+        RelayActionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRelayActionMutationOptions(options), queryClient);
+    }
+
+export const getListRegistryUrl = () => {
+
+
+
+
+  return `/api/registry`
+}
+
+/**
+ * @summary Listed post-quantum wallets and agents, newest first
+ */
+export const listRegistry = async ( options?: Parameters<typeof customFetch>[1]): Promise<RegistryEntry[]> => {
+
+  return customFetch<RegistryEntry[]>(getListRegistryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListRegistryQueryKey = () => {
+    return [
+    `/api/registry`
+    ] as const;
+    }
+
+
+export const getListRegistryQueryOptions = <TData = Awaited<ReturnType<typeof listRegistry>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRegistry>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListRegistryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listRegistry>>> = ({ signal }) => listRegistry({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listRegistry>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListRegistryQueryResult = NonNullable<Awaited<ReturnType<typeof listRegistry>>>
+export type ListRegistryQueryError = ErrorType<unknown>
+
+
+/** @summary Listed post-quantum wallets and agents, newest first */
+export function useListRegistry<TData = Awaited<ReturnType<typeof listRegistry>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRegistry>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRegistry>>,
+          TError,
+          Awaited<ReturnType<typeof listRegistry>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Listed post-quantum wallets and agents, newest first */
+export function useListRegistry<TData = Awaited<ReturnType<typeof listRegistry>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRegistry>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listRegistry>>,
+          TError,
+          Awaited<ReturnType<typeof listRegistry>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Listed post-quantum wallets and agents, newest first */
+export function useListRegistry<TData = Awaited<ReturnType<typeof listRegistry>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRegistry>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Listed post-quantum wallets and agents, newest first */
+export function useListRegistry<TData = Awaited<ReturnType<typeof listRegistry>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listRegistry>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListRegistryQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRegisterAgentUrl = () => {
+
+
+
+
+  return `/api/registry`
+}
+
+/**
+ * @summary List a wallet or agent, signed by the wallet owner with ML-DSA-65
+ */
+export const registerAgent = async (registerAgentInput: RegisterAgentInput, options?: Parameters<typeof customFetch>[1]): Promise<RegisterAgentResult> => {
+
+  return customFetch<RegisterAgentResult>(getRegisterAgentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(registerAgentInput)
+  }
+);}
+
+
+
+
+
+export const getRegisterAgentMutationKey = () => ['registerAgent'] as const;
+
+export const getRegisterAgentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerAgent>>, TError,RegisterAgentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof registerAgent>>, TError,RegisterAgentMutationVariables, TContext> => {
+
+const mutationKey = getRegisterAgentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registerAgent>>, RegisterAgentMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  registerAgent(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegisterAgentMutationResult = NonNullable<Awaited<ReturnType<typeof registerAgent>>>
+    export type RegisterAgentMutationBody = BodyType<RegisterAgentInput>
+    export type RegisterAgentMutationError = ErrorType<unknown>
+    export type RegisterAgentMutationVariables = {data: BodyType<RegisterAgentInput>}
+
+    /** @summary List a wallet or agent, signed by the wallet owner with ML-DSA-65 */
+export const useRegisterAgent = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerAgent>>, TError,RegisterAgentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof registerAgent>>,
+        TError,
+        RegisterAgentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegisterAgentMutationOptions(options), queryClient);
+    }
 
 export const getHealthCheckUrl = () => {
 

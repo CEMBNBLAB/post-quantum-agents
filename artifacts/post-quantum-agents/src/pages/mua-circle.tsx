@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState, lazy, Suspense, type FormEvent } from 're
 import { useParams } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatEther, getAddress, isAddress, parseEther } from 'ethers';
-import { Check, Copy, Download, Share2, Upload } from 'lucide-react';
+import { Check, Copy, Share2, Upload } from 'lucide-react';
 import {
   getGetMuaCircleQueryKey, useApproveMuaPayment, useGetMuaCircle, useJoinMuaCircle, useProposeMuaPayment,
   useSetMuaTransaction, useSetMuaVault, type MuaCircle, type MuaPayment,
 } from '@workspace/api-client-react';
 import { toBase64 } from '@workspace/hub-protocol';
-import { signPayment, verifyPayment } from '@workspace/hub-protocol/circle';
+import { signDigest, signPayment, transactionRecordDigest, vaultRecordDigest, verifyPayment } from '@workspace/hub-protocol/circle';
 import { Field } from '@/components/field';
 import { Block, Explorer, TimeLeft } from '@/components/mua-shared';
 import { MuaSays, type MuaMood } from '@/components/mua';
@@ -16,7 +16,8 @@ import { PqCheck, fingerprint } from '@/components/pq-check';
 import { useLang, usePageMeta } from '@/lib/i18n';
 import { KeyRotation } from '@/components/key-rotation';
 import { Note, noteContext } from '@/components/note';
-import { adoptNextSeed, downloadKey, ensureSeed, nextSeed, remember, restoreKey, storedName, storedSeed } from '@/lib/mua';
+import { adoptNextSeed, ensureSeed, nextSeed, remember, restoreKey, storedName, storedSeed } from '@/lib/mua';
+import { KeysPanel, useKeys } from '@/lib/keys';
 import { canSeal, kemFields, sealNote } from '@/lib/notes';
 import { TESTNET, confirm, testnetProvider } from '@/lib/onchain/account';
 import { deployVault, memberKeys, readVault, sendPayment } from '@/lib/onchain/circle';
@@ -61,7 +62,8 @@ export default function MuaCirclePage() {
   const approve = useApproveMuaPayment();
   const setTransaction = useSetMuaTransaction();
 
-  const [seed, setSeed] = useState(() => storedSeed(id));
+  const { unlock, version, status: keyStatus } = useKeys();
+  const seed = useMemo(() => storedSeed(id), [id, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const keys = useMemo(() => (seed ? memberKeys(seed) : null), [seed]);
   const publicKey = useMemo(() => (keys ? toBase64(keys.publicKey) : null), [keys]);
   const me = circle?.members.find((m) => m.publicKey === publicKey);
@@ -69,8 +71,8 @@ export default function MuaCirclePage() {
   // Once the circle lists the key this browser was waiting on, start using it.
   useEffect(() => {
     const next = nextSeed(id);
-    if (next && circle?.members.some((m) => m.publicKey === toBase64(memberKeys(next).publicKey))) setSeed(adoptNextSeed(id));
-  }, [id, circle?.members]);
+    if (next && circle?.members.some((m) => m.publicKey === toBase64(memberKeys(next).publicKey))) void adoptNextSeed(id);
+  }, [id, circle?.members, version]);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,6 +106,7 @@ export default function MuaCirclePage() {
     if (err.code === 'ACTION_REJECTED' || err.code === 4001 || err.info?.error?.code === 4001) return t('You cancelled the request in your wallet.', 'Cüzdandaki isteği iptal ettin.');
     if (err.message === 'WRONG_NETWORK') return t('Switch your wallet to BSC testnet.', 'Cüzdanında BSC testnetine geç.');
     if (err.code === 'INSUFFICIENT_FUNDS') return t('Not enough tBNB in your wallet. Get some from the faucet.', 'Cüzdanında yeterli tBNB yok. Faucet’ten al.');
+    if (err.data?.error === 'invite_expired') return t('This invite link has expired. Ask the circle to start a new one.', 'Bu davet linkinin süresi dolmuş. Ekipten yeni bir kasa açmasını iste.');
     if (err.data?.error === 'circle_full') return t('This circle already has five people.', 'Bu kasada zaten beş kişi var.');
     return t('That did not go through. Try again.', 'İşlem tamamlanmadı. Yeniden dene.');
   };
@@ -126,8 +129,8 @@ export default function MuaCirclePage() {
     const name = form.name.trim();
     if (!name) return setError(t('Enter your name.', 'Adını yaz.'));
     void run(async () => {
-      const own = ensureSeed(id);
-      setSeed(own);
+      if (!(await unlock())) return;
+      const own = await ensureSeed(id);
       const viewer = circle.private ? (await import('@/lib/onchain/private')).viewAddress(own) : undefined;
       update(await join.mutateAsync({ circleId: id, data: { name, publicKey: toBase64(memberKeys(own).publicKey), viewer, ...kemFields(own) } }));
       remember(circle, name);
@@ -136,9 +139,10 @@ export default function MuaCirclePage() {
 
   const restore = async (file: File | undefined) => {
     if (!file) return;
+    if (!(await unlock())) return;
     if (storedSeed(id) && !window.confirm(t('Replace the key this browser uses for this circle? Download the current one first.', 'Bu tarayıcının bu kasa için kullandığı anahtar değiştirilsin mi? Önce mevcut olanı indir.'))) return;
     try {
-      setSeed(restoreKey(await file.text(), id));
+      await restoreKey(await file.text(), id);
       setError(null);
     } catch {
       setError(t('That file is not a Mua key.', 'Bu dosya bir Mua anahtarı değil.'));
@@ -177,7 +181,9 @@ export default function MuaCirclePage() {
       }
       throw e;
     }
-    update(await setVault.mutateAsync({ circleId: id, data: { vault: getAddress(address!) } }));
+    const vaultAddress = getAddress(address!);
+    const signature = toBase64(signDigest(keys!.secretKey, vaultRecordDigest(id, vaultAddress)));
+    update(await setVault.mutateAsync({ circleId: id, data: { vault: vaultAddress, position: me!.position, signature } }));
     setCelebrate(true);
   });
 
@@ -198,7 +204,7 @@ export default function MuaCirclePage() {
       const payment = { nonce: vault.nonce, to: getAddress(form.to.trim()), value: value.toString(), deadline: vault.now + DAY };
       const signature = toBase64(signPayment(keys.secretKey, { vault: circle.vault!, ...payment }));
       const text = form.note.trim();
-      const note = text && canSeal(circle.members) ? await sealNote(text, circle.members, noteContext(circle.vault!, payment)) : text;
+      const note = text && canSeal(circle.members) ? await sealNote(text, circle.members, noteContext(circle.vault!, payment)) : '';
       update(await propose.mutateAsync({ circleId: id, data: { ...payment, note, position: me.position, signature } }));
       setForm((f) => ({ ...f, note: '' }));
     });
@@ -218,7 +224,8 @@ export default function MuaCirclePage() {
     }));
     const hash = await sendPayment(signer, circle.vault!, { approvals, to: p.to, value: p.value, deadline: p.deadline });
     await confirm(reader, hash);
-    update(await setTransaction.mutateAsync({ circleId: id, paymentId: p.id, data: { txHash: hash } }));
+    const record = toBase64(signDigest(keys!.secretKey, transactionRecordDigest(id, p.id, hash)));
+    update(await setTransaction.mutateAsync({ circleId: id, paymentId: p.id, data: { txHash: hash, position: me!.position, signature: record } }));
     await vaultQuery.refetch();
     setCelebrate(true);
   });
@@ -239,6 +246,7 @@ export default function MuaCirclePage() {
   else if (busy) [mood, line] = ['think', t('Working on it… confirm in your wallet if asked.', 'Hallediyorum… istenirse cüzdanında onayla.')];
   else if (celebrate) [mood, line] = ['happy', t('Done! Well signed, team.', 'Oldu! Eline sağlık ekip.')];
   else if (vaultQuery.data && !vaultQuery.data.genuine) [mood, line] = ['worried', t('This vault does not match your circle. Do not send anything to it.', 'Bu kasa ekibinle uyuşmuyor. İçine hiçbir şey gönderme.')];
+  else if (keyStatus === 'locked') line = t('Unlock your keys below so I know who you are.', 'Kim olduğunu bilmem için aşağıdan anahtarlarının kilidini aç.');
   else if (!me) line = circle.vault
     ? t('This vault is already locked to its members. If you are one, restore your key below.', 'Bu kasa üyelerine kilitlendi. Üyeysen aşağıdan anahtarını geri yükle.')
     : t(`You are invited to “${circle.name}”! Write your name and join.`, `“${circle.name}” kasasına davetlisin! Adını yaz ve katıl.`);
@@ -262,6 +270,7 @@ export default function MuaCirclePage() {
       </div>
 
       <div className="wrap max-w-[56rem] py-4 lg:py-8">
+        <KeysPanel className="my-4" />
         <Block title={t('Members', 'Üyeler')}>
           <ul className="border-t border-ink/40" data-testid="list-mua-members">
             {circle.members.map((m) => (
@@ -292,17 +301,21 @@ export default function MuaCirclePage() {
               <p className="mt-2 text-sm text-muted-foreground">{circle.vault
                 ? t('Members use this link to come back. Others can look, but cannot sign.', 'Üyeler bu linkle geri döner. Başkaları bakabilir ama imzalayamaz.')
                 : t('Anyone with this link can join until the vault is created. Check the names first.', 'Kasa kurulana kadar bu linke sahip olan katılabilir. Kurmadan önce isimleri kontrol et.')}</p>
+              {!circle.vault && circle.inviteExpiresAt && (
+                <p className="mt-1 text-sm font-semibold">{new Date(circle.inviteExpiresAt) > new Date()
+                  ? t(`New members can join until ${new Date(circle.inviteExpiresAt).toLocaleString()}.`, `Yeni üyeler ${new Date(circle.inviteExpiresAt).toLocaleString('tr-TR')} tarihine kadar katılabilir.`)
+                  : t('The invite has expired: nobody new can join.', 'Davetin süresi doldu: yeni kimse katılamaz.')}</p>
+              )}
             </div>
           )}
 
           <div className="mt-6 flex flex-wrap items-center gap-4">
-            {me && <button type="button" className="btn btn-line" onClick={() => downloadKey(seed!)} data-testid="button-mua-backup"><Download className="size-5" />{t('Back up my key', 'Anahtarımı yedekle')}</button>}
             <label className="link inline-flex min-h-11 cursor-pointer items-center gap-2">
-              <Upload className="size-4" /> {t('Restore a key', 'Anahtar geri yükle')}
+              <Upload className="size-4" /> {t('Restore an old mua-key.json', 'Eski mua-key.json yükle')}
               <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => void restore(e.target.files?.[0])} data-testid="input-mua-restore" />
             </label>
           </div>
-          {me && <p className="mt-3 max-w-[60ch] bg-rose p-4 text-sm leading-relaxed">{t('Your key lives unencrypted in this browser, fine for test money only. Without it or its backup you cannot sign.', 'Anahtarın bu tarayıcıda şifresiz durur, yalnızca test parası için uygundur. O ya da yedeği olmadan imzalayamazsın.')}</p>}
+          {me && <p className="mt-3 max-w-[60ch] bg-rose p-4 text-sm leading-relaxed">{t('Your key is encrypted in this browser with your passphrase. Download the backup above: without the key or its backup you cannot sign.', 'Anahtarın bu tarayıcıda parolanla şifreli durur. Yukarıdan yedeğini indir: anahtar ya da yedeği olmadan imzalayamazsın.')}</p>}
         </Block>
 
         {circle.private ? (
@@ -348,7 +361,7 @@ export default function MuaCirclePage() {
                 <Field id="p-to" label={t('Pay to (address)', 'Kime (adres)')}><input id="p-to" className="field mono !text-sm" spellCheck={false} placeholder="0x…" value={form.to} onChange={set('to')} data-testid="input-mua-to" /></Field>
                 <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
                   <Field id="p-amount" label={t('Amount (tBNB)', 'Tutar (tBNB)')}><input id="p-amount" className="field mono" inputMode="decimal" value={form.amount} onChange={set('amount')} data-testid="input-mua-amount" /></Field>
-                  <Field id="p-note" label={canSeal(circle.members) ? t('What is it for? (only members can read)', 'Ne için? (yalnızca üyeler okur)') : t('What is it for? (visible with the link)', 'Ne için? (linki olan görür)')}><input id="p-note" className="field" maxLength={120} value={form.note} onChange={set('note')} data-testid="input-mua-note" /></Field>
+                  <Field id="p-note" label={canSeal(circle.members) ? t('What is it for? (only members can read)', 'Ne için? (yalnızca üyeler okur)') : t('Notes are off: this circle has no encryption keys', 'Not kapalı: bu kasada şifreleme anahtarı yok')}><input id="p-note" className="field" maxLength={120} disabled={!canSeal(circle.members)} value={form.note} onChange={set('note')} data-testid="input-mua-note" /></Field>
                 </div>
                 <button type="submit" className="btn btn-ink" disabled={busy} data-testid="button-mua-propose">{t('Sign and propose', 'İmzala ve öner')}</button>
               </form>
@@ -369,7 +382,7 @@ export default function MuaCirclePage() {
                       {state === 'open' && inVault && !signed && <button type="button" className="btn btn-ink" disabled={busy} onClick={() => sign(p)} data-testid="button-mua-sign">{t('Sign', 'İmzala')}</button>}
                       {(state === 'open' || state === 'ready') && <TimeLeft seconds={p.deadline - vault.now} />}
                       {state === 'open' && signed && <span className="text-muted-foreground">{t('Waiting for the others.', 'Diğerleri bekleniyor.')}</span>}
-                      {state === 'ready' && <button type="button" className="btn btn-ink" disabled={busy} onClick={() => pay(p)} data-testid="button-mua-pay">{t('Send it (needs a wallet)', 'Gönder (cüzdan gerekir)')}</button>}
+                      {state === 'ready' && me && <button type="button" className="btn btn-ink" disabled={busy} onClick={() => pay(p)} data-testid="button-mua-pay">{t('Send it (needs a wallet)', 'Gönder (cüzdan gerekir)')}</button>}
                       {state === 'paid' && <><span className="flex items-center gap-2 bg-teal px-3 py-2 font-bold text-paper"><Check className="size-4" />{t('Paid', 'Ödendi')}</span><Explorer path="tx" value={p.txHash!} /></>}
                       {state === 'closed' && <span className="text-muted-foreground">{t('Closed: another payment went through first.', 'Kapandı: önce başka bir ödeme gerçekleşti.')}</span>}
                       {state === 'expired' && <span className="text-muted-foreground">{t('Expired after 24 hours.', '24 saat dolduğu için süresi geçti.')}</span>}

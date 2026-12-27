@@ -139,11 +139,23 @@ export interface MuaCircleInput {
   threshold: number;
   member: MuaMemberInput;
   private?: boolean;
+  /**
+     * @minimum 1
+     * @maximum 720
+     */
+  inviteHours?: number;
 }
 
 export interface MuaVaultInput {
   /** @pattern ^0x[0-9a-fA-F]{40}$ */
   vault: string;
+  /**
+     * @minimum 0
+     * @maximum 4
+     */
+  position: number;
+  /** @maxLength 4500 */
+  signature: string;
 }
 
 export interface MuaPaymentInput {
@@ -192,6 +204,13 @@ export interface MuaApprovalInput {
 export interface MuaTransactionInput {
   /** @pattern ^0x[0-9a-fA-F]{64}$ */
   txHash: string;
+  /**
+     * @minimum 0
+     * @maximum 4
+     */
+  position: number;
+  /** @maxLength 4500 */
+  signature: string;
 }
 
 export interface MuaMember {
@@ -268,9 +287,111 @@ export interface MuaCircle {
   payments: MuaPayment[];
   private: boolean;
   rotations: MuaRotation[];
+  inviteExpiresAt: string | null;
 }
 
 export interface HealthStatus {
   status: string;
+}
+
+export type RegisterAgentInputKind = typeof RegisterAgentInputKind[keyof typeof RegisterAgentInputKind];
+
+
+export const RegisterAgentInputKind = {
+  wallet: 'wallet',
+  guard: 'guard',
+  treasury: 'treasury',
+} as const;
+
+export interface RegisterAgentInput {
+  /** @pattern ^0x[0-9a-fA-F]{40}$ */
+  account: string;
+  /** @pattern ^0x[0-9a-fA-F]{64}$ */
+  agentKeyHash: string;
+  kind: RegisterAgentInputKind;
+  /**
+     * @minLength 1
+     * @maxLength 40
+     */
+  name: string;
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     */
+  issuedAt: number;
+  /** @maxLength 2700 */
+  publicKey: string;
+  /** @maxLength 4500 */
+  signature: string;
+}
+
+export interface RegisterAgentResult {
+  id: number;
+}
+
+export type RegistryEntryKind = typeof RegistryEntryKind[keyof typeof RegistryEntryKind];
+
+
+export const RegistryEntryKind = {
+  wallet: 'wallet',
+  guard: 'guard',
+  treasury: 'treasury',
+} as const;
+
+export interface RegistryEntry {
+  id: number;
+  account: string;
+  agentKeyHash: string;
+  kind: RegistryEntryKind;
+  name: string;
+  issuedAt: number;
+  publicKey: string;
+  signature: string;
+  createdAt: string;
+}
+
+export type RelayActionInputAction = typeof RelayActionInputAction[keyof typeof RelayActionInputAction];
+
+
+export const RelayActionInputAction = {
+  execute: 'execute',
+  token: 'token',
+  cancelRotate: 'cancelRotate',
+  agent: 'agent',
+} as const;
+
+export interface RelayActionInput {
+  /** @pattern ^0x[0-9a-fA-F]{40}$ */
+  account: string;
+  action: RelayActionInputAction;
+  /** @maxLength 2700 */
+  publicKey: string;
+  /** @maxLength 4500 */
+  signature: string;
+  /**
+     * @minimum 0
+     * @maximum 2147483647
+     */
+  deadline: number;
+  /** @pattern ^0x[0-9a-fA-F]{40}$ */
+  target?: string;
+  /** @maxLength 78 */
+  value?: string;
+  /** @maxLength 1202 */
+  data?: string;
+  /** @pattern ^0x[0-9a-fA-F]{40}$ */
+  token?: string;
+  /** @pattern ^0x[0-9a-fA-F]{40}$ */
+  to?: string;
+  /** @maxLength 78 */
+  amount?: string;
+}
+
+export interface RelayResult {
+  configured: boolean;
+  reason?: string;
+  address?: string;
+  txHash?: string;
+  explorerUrl?: string;
 }
 

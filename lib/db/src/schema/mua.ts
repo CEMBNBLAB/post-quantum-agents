@@ -9,6 +9,8 @@ export const muaCirclesTable = pgTable("mua_circles", {
   threshold: integer("threshold").notNull(),
   vault: text("vault"),
   private: boolean("private").notNull().default(false),
+  // After this moment the invite link no longer admits new members. Null: no expiry.
+  inviteExpiresAt: timestamp("invite_expires_at", { withTimezone: true }),
   createdAt,
 });
 

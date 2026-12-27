@@ -16,12 +16,17 @@ run = "pnpm --filter @workspace/post-quantum-agents run dev"
 
 [services.production]
 build = [ "pnpm", "--filter", "@workspace/post-quantum-agents", "run", "build" ]
-serve = "static"
-publicDir = "artifacts/post-quantum-agents/dist/public"
+# Served by our own small server so every response carries the security headers.
+[services.production.run]
+args = ["node", "scripts/serve-static.mjs", "artifacts/post-quantum-agents/dist/public"]
 
-[[services.production.rewrites]]
-from = "/*"
-to = "/index.html"
+[services.production.run.env]
+PORT = "21773"
+BASE_PATH = "/"
+NODE_ENV = "production"
+
+[services.production.health.startup]
+path = "/"
 
 [services.env]
 PORT = "21773"

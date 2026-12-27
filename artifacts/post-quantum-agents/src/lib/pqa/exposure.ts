@@ -2,7 +2,7 @@
 // A quantum computer running Shor's algorithm needs that public key to derive the private key.
 import { ed25519 } from '@noble/curves/ed25519.js';
 
-export type EvmNetworkId = 'ethereum' | 'bsc' | 'robinhood';
+export type EvmNetworkId = 'ethereum' | 'bsc' | 'bsc-testnet' | 'robinhood';
 export const EVM_NETWORKS: { id: EvmNetworkId; name: string; rpc: string }[] = [
   { id: 'ethereum', name: 'Ethereum', rpc: 'https://ethereum-rpc.publicnode.com' },
   { id: 'bsc', name: 'BNB Smart Chain', rpc: 'https://bsc-dataseed.bnbchain.org' },
@@ -89,13 +89,13 @@ async function checkEvmNetwork(network: (typeof EVM_NETWORKS)[number], address: 
   }
 }
 
-export async function checkExposure(input: string, rpc: Rpc = httpRpc): Promise<Report> {
+export async function checkExposure(input: string, rpc: Rpc = httpRpc, evmNetworks = EVM_NETWORKS): Promise<Report> {
   const address = input.trim();
   const kind = detectAddress(address);
   if (!kind) throw new Error('Invalid address');
 
   if (kind === 'evm') {
-    const networks = await Promise.all(EVM_NETWORKS.map((n) => checkEvmNetwork(n, address, rpc)));
+    const networks = await Promise.all(evmNetworks.map((n) => checkEvmNetwork(n, address, rpc)));
     const has = (...s: NetworkStatus[]) => networks.some((n) => s.includes(n.status));
     const outcome: Outcome = has('sent', 'delegated') ? 'exposed' : has('contract') ? 'contract' : has('unreachable') ? 'incomplete' : 'notSeen';
     return { kind, outcome, networks };

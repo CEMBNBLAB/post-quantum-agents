@@ -69,6 +69,9 @@ export default defineConfig({
     strictPort: true,
     host: '0.0.0.0',
     allowedHosts: true,
+    // Only the headers that keep the Replit preview frame working; production adds the rest
+    // (scripts/serve-static.mjs).
+    headers: { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' },
     fs: {
       strict: true,
     },

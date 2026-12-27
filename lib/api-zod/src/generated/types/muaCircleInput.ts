@@ -20,4 +20,9 @@ export interface MuaCircleInput {
   threshold: number;
   member: MuaMemberInput;
   private?: boolean;
+  /**
+     * @minimum 1
+     * @maximum 720
+     */
+  inviteHours?: number;
 }

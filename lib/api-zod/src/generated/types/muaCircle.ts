@@ -18,4 +18,5 @@ export interface MuaCircle {
   payments: MuaPayment[];
   private: boolean;
   rotations: MuaRotation[];
+  inviteExpiresAt: string | null;
 }

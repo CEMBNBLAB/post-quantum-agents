@@ -8,6 +8,7 @@ import {
   type HubProjectInput,
 } from '@workspace/api-client-react';
 import { Field } from '@/components/field';
+import { Registry } from '@/components/registry';
 import { Fingerprint, Notice, WalletPanel } from '@/components/hub-wallet';
 import { errorCode, useErrorText, useFormat } from '@/lib/hub';
 import { useLang, usePageMeta } from '@/lib/i18n';
@@ -101,30 +102,31 @@ export default function Hub() {
   const projects = useListHubProjects();
   const [creating, setCreating] = useState(false);
   const signedIn = !!session.data?.account;
+  const [tab, setTab] = useState<'registry' | 'files'>(() => (new URLSearchParams(window.location.search).get('tab') === 'files' ? 'files' : 'registry'));
 
   usePageMeta(
-    'QuantumHub | Post-Quantum Agents',
-    t('Publish project files signed with a quantum-resistant wallet, and check who signed the ones you download.', 'Proje dosyalarını kuantuma dayanıklı bir cüzdanla imzalayıp yayımla, indirdiğin dosyaları kimin imzaladığını kontrol et.'),
+    t('BNB Post-Quantum Agent Registry | QuantumHub', 'BNB Post-Quantum Ajan Kayıt Defteri | QuantumHub'),
+    t('Post-quantum agents and safe wallets on BSC Testnet, verified in your browser, plus signed project files.', 'BSC Testnet’teki post-quantum ajanlar ve güvenli cüzdanlar, tarayıcında doğrulanır; ayrıca imzalı proje dosyaları.'),
   );
 
   return (
     <>
       <section className="border-b-2 border-ink bg-rose">
-        <div className="wrap grid gap-x-16 gap-y-5 py-10 lg:grid-cols-[1.2fr_1fr] lg:items-end lg:py-14">
-          <h1 className="display text-5xl sm:text-7xl">QuantumHub</h1>
-          <div>
-            <p className="max-w-[52ch] text-lg leading-relaxed">
-              {t('A place to publish project files, each one signed with a quantum-resistant wallet. Anyone can check that a file is exactly what its author signed.', 'Her biri kuantuma dayanıklı bir cüzdanla imzalanan proje dosyalarını yayımlama yeri. Bir dosyanın, sahibinin imzaladığı dosyayla aynı olduğunu herkes kontrol edebilir.')}
-            </p>
-            {!signedIn && (
-              <a href="#wallet" className="link mt-3 inline-flex min-h-11 items-center lg:hidden" data-testid="link-to-wallet">
-                {t('Set up a wallet or sign in', 'Cüzdan kur veya giriş yap')}
-              </a>
-            )}
+        <div className="wrap py-10 lg:py-14">
+          <h1 className="display max-w-[24ch] text-4xl sm:text-6xl">{t('BNB Post-Quantum Agent Registry', 'BNB Post-Quantum Ajan Kayıt Defteri')}</h1>
+          <p className="mt-4 max-w-[60ch] text-lg leading-relaxed">{t('QuantumHub: agents, wallets and files you can check for yourself.', 'QuantumHub: kendin kontrol edebileceğin ajanlar, cüzdanlar ve dosyalar.')}</p>
+          <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="QuantumHub">
+            {([['registry', t('Agent registry', 'Ajan kayıt defteri')], ['files', t('Signed files', 'İmzalı dosyalar')]] as const).map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={tab === value} onClick={() => setTab(value)} className={`min-h-11 border-2 border-ink px-4 font-bold ${tab === value ? 'bg-ink text-paper' : ''}`} data-testid={`button-hub-${value}`}>{label}</button>
+            ))}
           </div>
+          {tab === 'files' && !signedIn && (
+            <a href="#wallet" className="link mt-3 inline-flex min-h-11 items-center lg:hidden" data-testid="link-to-wallet">{t('Set up a wallet or sign in', 'Cüzdan kur veya giriş yap')}</a>
+          )}
         </div>
       </section>
 
+      {tab === 'registry' ? <Registry /> : (
       <div className="wrap grid items-start gap-x-14 gap-y-14 py-10 lg:grid-cols-[minmax(0,1fr)_23rem] lg:py-14">
         <div className="min-w-0">
           {signedIn && creating && <CreateProject onCancel={() => setCreating(false)} />}
@@ -190,6 +192,7 @@ export default function Hub() {
         </div>
         <div className="scroll-mt-24 lg:sticky lg:top-24"><WalletPanel /></div>
       </div>
+      )}
     </>
   );
 }

@@ -1,0 +1,43 @@
+@font-face { font-family: Anybody; font-weight: 100 900; font-stretch: 50% 150%; src: url(fonts/anybody-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: Anybody; font-weight: 100 900; font-stretch: 50% 150%; src: url(fonts/anybody-latin-ext.woff2) format('woff2'); unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: 'Schibsted Grotesk'; font-weight: 400 900; src: url(fonts/schibsted-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: 'Schibsted Grotesk'; font-weight: 400 900; src: url(fonts/schibsted-latin-ext.woff2) format('woff2'); unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: 'Martian Mono'; font-weight: 100 800; src: url(fonts/martian-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: 'Martian Mono'; font-weight: 100 800; src: url(fonts/martian-latin-ext.woff2) format('woff2'); unicode-range: U+0100-024F, U+1E00-1EFF; }
+:root { --paper: #faf0f2; --ink: #320c1a; --rose: #f4aebe; --madder: #cc3419; --teal: #0d6361; }
+* { box-sizing: border-box; }
+body { margin: 0; width: 380px; min-height: 560px; background: var(--paper); color: var(--ink); font: 14px/1.45 'Schibsted Grotesk', system-ui, sans-serif; }
+main { padding: 0 14px 18px; }
+h1, h2, p { margin: 8px 0; }
+h1 { font-size: 24px; } h2 { font-size: 17px; margin-top: 18px; }
+.display { font-family: Anybody, system-ui, sans-serif; font-stretch: 118%; font-weight: 800; line-height: 1.05; }
+.big { font-size: 26px; }
+.mono { font-family: 'Martian Mono', ui-monospace, monospace; font-size: 11px; overflow-wrap: anywhere; }
+header { display: flex; align-items: center; gap: 8px; margin: 0 -14px; padding: 10px 14px; background: var(--rose); border-bottom: 2px solid var(--ink); }
+.brand { display: flex; align-items: center; gap: 8px; flex: 1; font-size: 15px; }
+.langs { display: flex; }
+.langs button, nav button { border: 2px solid var(--ink); background: transparent; color: var(--ink); font: 700 11px 'Schibsted Grotesk', sans-serif; padding: 3px 6px; cursor: pointer; }
+.langs button + button, nav button + button { border-left: 0; }
+.langs button.on, nav button.on { background: var(--ink); color: var(--paper); }
+nav { display: flex; margin: 8px 0 12px; } nav button { flex: 1; padding: 7px 2px; font-size: 12px; }
+.testnet { font-size: 11px; font-weight: 700; color: var(--madder); }
+.field { display: block; margin: 8px 0; } .field span { display: block; font-weight: 700; margin-bottom: 3px; }
+input, select, textarea { width: 100%; border: 2px solid var(--ink); background: #fff; color: var(--ink); padding: 8px; font: inherit; }
+input.mono, textarea.mono { font: 11px 'Martian Mono', ui-monospace, monospace; }
+.btn { border: 2px solid var(--ink); background: var(--ink); color: var(--paper); font: 700 13px 'Schibsted Grotesk', sans-serif; padding: 8px 12px; margin: 4px 0; cursor: pointer; }
+.btn.line { background: transparent; color: var(--ink); } .btn.small { padding: 3px 8px; font-size: 11px; }
+.btn:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid var(--teal); outline-offset: 1px; }
+a { color: var(--ink); font-weight: 700; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .row input { flex: 1; min-width: 160px; }
+.card { border: 2px solid var(--ink); background: #fff; padding: 10px; margin: 10px 0; }
+.card h2 { margin-top: 0; }
+.muted { font-size: 12px; opacity: .75; }
+.note { padding: 9px; font-weight: 700; background: var(--rose); }
+.note.ok { background: var(--teal); color: var(--paper); } .note.bad { background: var(--madder); color: var(--paper); }
+.note a { color: inherit; }
+ul { list-style: none; margin: 6px 0; padding: 0; border-top: 1px solid var(--ink); }
+li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--ink); }
+li.stack { display: block; }
+.origin { background: var(--ink); color: var(--paper); padding: 8px; }
+dt { font-size: 12px; font-weight: 700; margin-top: 8px; } dd { margin: 2px 0; }

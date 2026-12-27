@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Contract } from 'ethers';
 import { Download } from 'lucide-react';
+import { exportBackup, useKeys } from '@/lib/keys';
 import {
   useApplyMuaRotation, useApproveMuaRotation, useProposeMuaRotation, type MuaCircle, type MuaMember, type MuaRotation,
 } from '@workspace/api-client-react';
@@ -11,7 +12,7 @@ import { keyHash, signRotation } from '@workspace/hub-protocol/circle';
 import { Block, TimeLeft } from '@/components/mua-shared';
 import { fingerprint } from '@/components/pq-check';
 import { useLang } from '@/lib/i18n';
-import { createNextSeed, downloadKey, nextSeed } from '@/lib/mua';
+import { createNextSeed, nextSeed } from '@/lib/mua';
 import { kemFields } from '@/lib/notes';
 import { confirm, testnetProvider } from '@/lib/onchain/account';
 import { memberKeys, rotateKey, supportsRotation } from '@/lib/onchain/circle';
@@ -35,7 +36,8 @@ export function KeyRotation({ circle, me, secretKey, busy, run, update, celebrat
   const apply = useApplyMuaRotation();
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState(me?.position ?? 0);
-  const [next, setNext] = useState(() => nextSeed(circle.id));
+  const { unlock } = useKeys();
+  const next = nextSeed(circle.id);
   const vault = circle.vault!;
 
   const chain = useQuery({
@@ -66,8 +68,8 @@ export function KeyRotation({ circle, me, secretKey, busy, run, update, celebrat
   if (!chain.data) return null;
 
   const request = () => run(async () => {
-    const seed = createNextSeed(circle.id);
-    setNext(seed);
+    if (!(await unlock())) return;
+    const seed = await createNextSeed(circle.id);
     const viewer = circle.private ? (await import('@/lib/onchain/private')).viewAddress(seed) : undefined;
     update(await propose.mutateAsync({
       circleId: circle.id,
@@ -116,7 +118,7 @@ export function KeyRotation({ circle, me, secretKey, busy, run, update, celebrat
           {next && circle.rotations.some((r) => !r.applied && r.publicKey === toBase64(memberKeys(next).publicKey)) && (
             <div className="mt-4 bg-rose p-4 text-sm">
               <p>{t('Your new key is waiting in this browser. Back it up now.', 'Yeni anahtarın bu tarayıcıda bekliyor. Şimdi yedekle.')}</p>
-              <button type="button" className="btn btn-line mt-2" onClick={() => downloadKey(next)}><Download className="size-5" />{t('Back up the new key', 'Yeni anahtarı yedekle')}</button>
+              <button type="button" className="btn btn-line mt-2" onClick={exportBackup}><Download className="size-5" />{t('Back up the new key', 'Yeni anahtarı yedekle')}</button>
             </div>
           )}
           <ul className="mt-4 space-y-4" data-testid="list-mua-rotations">

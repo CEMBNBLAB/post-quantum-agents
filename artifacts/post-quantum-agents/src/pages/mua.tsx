@@ -5,6 +5,7 @@ import { toBase64 } from '@workspace/hub-protocol';
 import { Field } from '@/components/field';
 import { MuaSays } from '@/components/mua';
 import { useLang, usePageMeta } from '@/lib/i18n';
+import { KeysPanel, useKeys } from '@/lib/keys';
 import { ensureSeed, myCircles, remember, storedName } from '@/lib/mua';
 import { kemFields } from '@/lib/notes';
 import { memberKeys } from '@/lib/onchain/circle';
@@ -17,7 +18,8 @@ export default function MuaPage() {
   );
   const [, navigate] = useLocation();
   const create = useCreateMuaCircle();
-  const [form, setForm] = useState({ circle: '', you: storedName(), threshold: 2, private: true });
+  const { unlock } = useKeys();
+  const [form, setForm] = useState({ circle: '', you: storedName(), threshold: 2, private: true, inviteHours: 0 });
   const [error, setError] = useState<string | null>(null);
   const [circles] = useState(myCircles);
 
@@ -31,7 +33,8 @@ export default function MuaPage() {
     let viewer: string | undefined;
     let kem: ReturnType<typeof kemFields>;
     try {
-      const seed = ensureSeed();
+      if (!(await unlock())) return;
+      const seed = await ensureSeed();
       kem = kemFields(seed);
       publicKey = toBase64(memberKeys(seed).publicKey);
       if (form.private) viewer = (await import('@/lib/onchain/private')).viewAddress(seed);
@@ -39,7 +42,7 @@ export default function MuaPage() {
       return setError(t('This browser blocks storage, so your key cannot be saved.', 'Bu tarayıcı depolamayı engelliyor, anahtarın kaydedilemiyor.'));
     }
     try {
-      const circle = await create.mutateAsync({ data: { name, threshold: form.threshold, private: form.private, member: { name: you, publicKey, viewer, ...kem } } });
+      const circle = await create.mutateAsync({ data: { name, threshold: form.threshold, private: form.private, inviteHours: form.inviteHours || undefined, member: { name: you, publicKey, viewer, ...kem } } });
       remember(circle, you);
       navigate(`/mua/${circle.id}`);
     } catch {
@@ -81,6 +84,13 @@ export default function MuaPage() {
               {[2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </Field>
+          <Field id="m-invite" label={t('The invite link accepts new members for', 'Davet linki ne kadar süre yeni üye kabul etsin')}>
+            <select id="m-invite" className="field" value={form.inviteHours} onChange={(e) => setForm({ ...form, inviteHours: Number(e.target.value) })} data-testid="select-mua-invite">
+              <option value={0}>{t('Until the vault is created', 'Kasa kurulana kadar')}</option>
+              <option value={24}>{t('24 hours', '24 saat')}</option>
+              <option value={168}>{t('7 days', '7 gün')}</option>
+            </select>
+          </Field>
           <label className="flex min-h-11 cursor-pointer items-start gap-3 border-2 border-ink p-4">
             <input type="checkbox" className="mt-1 size-5 shrink-0 accent-ink" checked={form.private} onChange={(e) => setForm({ ...form, private: e.target.checked })} data-testid="checkbox-mua-private" />
             <span>
@@ -92,6 +102,7 @@ export default function MuaPage() {
         </form>
 
         <div>
+          <KeysPanel className="mb-8" />
           <ol className="border-t-2 border-ink">
             {steps.map((s, i) => (
               <li key={s} className="flex gap-4 border-b-2 border-ink py-4 leading-relaxed"><span className="display text-2xl text-madder">{i + 1}</span>{s}</li>

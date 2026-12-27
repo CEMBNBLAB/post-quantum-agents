@@ -2,7 +2,7 @@
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { bytesToHex, hexToBytes, randomBytes } from '@noble/hashes/utils.js';
-import { Contract, ContractFactory, JsonRpcProvider, type Signer, type Provider } from 'ethers';
+import { Contract, ContractFactory, JsonRpcProvider, ZeroHash, type Signer, type Provider } from 'ethers';
 import { signAction, type SignedAction } from '../pqa/agent.ts';
 import { ABI, BYTECODE } from './contract.ts';
 
@@ -46,6 +46,8 @@ export async function deployAgent(signer: Signer, record: AgentRecord): Promise<
   const factory = new ContractFactory(ABI, BYTECODE, signer);
   const contract = await factory.deploy(
     '0x' + bytesToHex(keccak_256(keysOf(record).publicKey)), BigInt(record.limit), record.recipient,
+    // An agent keeps its single recipient: no period cap and no guardian.
+    0n, 0n, ZeroHash, 0n,
     { value: BigInt(record.funding) },
   );
   return contract.deploymentTransaction()!.hash;

@@ -9,4 +9,11 @@
 export interface MuaVaultInput {
   /** @pattern ^0x[0-9a-fA-F]{40}$ */
   vault: string;
+  /**
+     * @minimum 0
+     * @maximum 4
+     */
+  position: number;
+  /** @maxLength 4500 */
+  signature: string;
 }

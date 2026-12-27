@@ -1,3 +1,5 @@
+import { ExtensionCard } from '@/components/extension-card';
+import { QuickStart } from '@/components/quick-start';
 import { useMemo, useState } from 'react';
 import { Link } from 'wouter';
 import { ArrowRight, Check, RotateCcw, Scissors, Shuffle, X } from 'lucide-react';
@@ -242,6 +244,8 @@ export default function Home() {
           <LiveSignature sample={sample} onRenew={() => setSample(makeSample())} />
         </div>
       </section>
+      <QuickStart />
+      <div className="wrap py-10"><ExtensionCard /></div>
       <section className="border-t-2 border-ink bg-paper">
         <div className="wrap grid items-center gap-8 py-12 md:grid-cols-[auto_1fr] lg:gap-16 lg:py-16">
           <Mua className="w-40 justify-self-center lg:w-60" />

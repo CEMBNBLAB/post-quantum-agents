@@ -2,14 +2,14 @@ import { createHash, randomBytes } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { and, eq, gt } from "drizzle-orm";
 import { db, hubAccountsTable, hubSessionsTable } from "@workspace/db";
+import { allowedHosts } from "./security";
+
+export { allowedHosts };
 
 const COOKIE = "qh_session";
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 // None + Partitioned keeps sign-in working when the app is shown inside an iframe.
 const cookieOptions = { httpOnly: true, secure: true, sameSite: "none", partitioned: true, path: "/api" } as const;
-
-export const allowedHosts = () =>
-  (process.env.REPLIT_DOMAINS ?? "").split(",").concat(process.env.REPLIT_DEV_DOMAIN ?? "").map((h) => h.trim()).filter(Boolean);
 
 /** Cross-site requests must never change anything, because the cookie is SameSite=None. */
 export function requireSameOrigin(req: Request, res: Response, next: NextFunction): void {

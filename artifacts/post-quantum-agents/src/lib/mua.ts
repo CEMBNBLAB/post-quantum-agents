@@ -1,7 +1,7 @@
-// This browser's Mua key and the circles it has opened. The key is unencrypted: testnet money only.
+// This browser's Mua keys (encrypted, see keystore-core) and the circles it has opened.
 import { bytesToHex, randomBytes } from '@noble/hashes/utils.js';
+import { keystore } from '@/lib/keys';
 
-const SEED = 'pqa-mua-seed';
 const CIRCLES = 'pqa-mua-circles';
 const NAME = 'pqa-mua-name';
 
@@ -14,60 +14,47 @@ const read = (key: string) => {
 };
 
 const isSeed = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x);
-
-// A replaced key belongs to one circle, so it is kept beside the browser's usual key.
-const own = (circleId: string) => `${SEED}-${circleId}`;
-const pending = (circleId: string) => `pqa-mua-next-${circleId}`;
-const seedAt = (key: string) => {
-  const seed = read(key);
+const seedAt = (name: string) => {
+  const seed = keystore.get(name);
   return isSeed(seed) ? seed : null;
 };
 const newSeed = () => bytesToHex(randomBytes(32));
 
-export const storedSeed = (circleId?: string) => (circleId ? seedAt(own(circleId)) : null) ?? seedAt(SEED);
-export const nextSeed = (circleId: string) => seedAt(pending(circleId));
+// Seeds live in the encrypted keystore; all of these return null while it is locked.
+// A replaced key belongs to one circle, so it is kept beside the browser's usual key.
+export const storedSeed = (circleId?: string) => (circleId ? seedAt(`mua:${circleId}`) : null) ?? seedAt('mua');
+export const nextSeed = (circleId: string) => seedAt(`mua-next:${circleId}`);
 
-/** Returns this browser's key, creating it on first use. Throws if storage is blocked. */
-export function ensureSeed(circleId?: string): string {
+/** Returns this browser's key, creating it on first use. The keystore must be unlocked. */
+export async function ensureSeed(circleId?: string): Promise<string> {
   const existing = storedSeed(circleId);
   if (existing) return existing;
   const seed = newSeed();
-  localStorage.setItem(SEED, seed);
+  await keystore.set('mua', seed);
   return seed;
 }
 
 /** The key waiting to replace this circle's one. Asking twice gives the same key. */
-export function createNextSeed(circleId: string): string {
+export async function createNextSeed(circleId: string): Promise<string> {
   const seed = nextSeed(circleId) ?? newSeed();
-  localStorage.setItem(pending(circleId), seed);
+  await keystore.set(`mua-next:${circleId}`, seed);
   return seed;
 }
 
 /** Call once the vault holds the waiting key. */
-export function adoptNextSeed(circleId: string): string | null {
+export async function adoptNextSeed(circleId: string): Promise<void> {
   const seed = nextSeed(circleId);
-  if (!seed) return null;
-  localStorage.setItem(own(circleId), seed);
-  localStorage.removeItem(pending(circleId));
-  return seed;
+  if (!seed) return;
+  await keystore.set(`mua:${circleId}`, seed);
+  await keystore.set(`mua-next:${circleId}`, null);
 }
 
-export function downloadKey(seed: string): void {
-  const url = URL.createObjectURL(new Blob([JSON.stringify({ v: 1, muaSeed: seed })], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'mua-key.json';
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
-/** Restores a backup for this circle. Throws if the text is not a Mua key backup. */
-export function restoreKey(json: string, circleId: string): string {
+/** Restores a plaintext key file from an earlier version, for this circle. Throws if it is not one. */
+export async function restoreKey(json: string, circleId: string): Promise<void> {
   const { muaSeed } = JSON.parse(json) as { muaSeed?: unknown };
   if (!isSeed(muaSeed)) throw new Error('Not a Mua key');
-  localStorage.setItem(own(circleId), muaSeed);
-  if (!seedAt(SEED)) localStorage.setItem(SEED, muaSeed);
-  return muaSeed;
+  await keystore.set(`mua:${circleId}`, muaSeed);
+  if (!seedAt('mua')) await keystore.set('mua', muaSeed);
 }
 
 export const storedName = () => read(NAME) ?? '';

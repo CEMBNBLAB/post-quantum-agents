@@ -1,0 +1,11 @@
+PQ Safe Wallet — BSC Testnet only, unaudited. Never use real money.
+
+EN  1. Unzip.  2. Open chrome://extensions (Brave: brave://extensions, Edge: edge://extensions).
+    3. Turn on Developer mode, click "Load unpacked" and choose the pq-safe-extension folder.
+TR  1. Zip'i aç.  2. chrome://extensions sayfasını aç.
+    3. Geliştirici modunu aç, "Paketlenmemiş öğe yükle" ile pq-safe-extension klasörünü seç.
+中文 1. 解压。 2. 打开 chrome://extensions。
+    3. 开启“开发者模式”，点击“加载已解压的扩展程序”，选择 pq-safe-extension 文件夹。
+
+Fonts: Anybody, Schibsted Grotesk and Martian Mono under the SIL Open Font License (see fonts/).
+Source: https://github.com/CEMBNBLAB/post-quantum-agents

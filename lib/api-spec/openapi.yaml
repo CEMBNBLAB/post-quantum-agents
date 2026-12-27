@@ -14,7 +14,65 @@ tags:
     description: Health operations
   - name: mua
     description: Mua shared vaults
+  - name: relay
+    description: Sponsored testnet relaying of signed wallet actions
+  - name: registry
+    description: Public registry of post-quantum wallets and agents
 paths:
+  /relay:
+    get:
+      operationId: getRelayStatus
+      tags: [relay]
+      summary: Whether gasless relaying is available
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RelayResult"}
+    post:
+      operationId: relayAction
+      tags: [relay]
+      summary: Pay the gas for an ML-DSA-65 signed wallet action
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RelayActionInput"}
+      responses:
+        "200":
+          description: The submitted transaction, or that relaying is not configured
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RelayResult"}
+  /registry:
+    get:
+      operationId: listRegistry
+      tags: [registry]
+      summary: Listed post-quantum wallets and agents, newest first
+      responses:
+        "200":
+          description: Entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/RegistryEntry"}
+    post:
+      operationId: registerAgent
+      tags: [registry]
+      summary: List a wallet or agent, signed by the wallet owner with ML-DSA-65
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RegisterAgentInput"}
+      responses:
+        "200":
+          description: Listed
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RegisterAgentResult"}
   /healthz:
     get:
       operationId: healthCheck
@@ -388,11 +446,14 @@ components:
         threshold: {type: integer, minimum: 2, maximum: 5}
         member: {$ref: "#/components/schemas/MuaMemberInput"}
         private: {type: boolean}
+        inviteHours: {type: integer, minimum: 1, maximum: 720}
     MuaVaultInput:
       type: object
-      required: [vault]
+      required: [vault, position, signature]
       properties:
         vault: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
+        position: {type: integer, minimum: 0, maximum: 4}
+        signature: {type: string, maxLength: 4500}
     MuaPaymentInput:
       type: object
       required: [nonce, to, value, deadline, note, position, signature]
@@ -414,9 +475,11 @@ components:
         signature: {type: string, maxLength: 4500}
     MuaTransactionInput:
       type: object
-      required: [txHash]
+      required: [txHash, position, signature]
       properties:
         txHash: {type: string, pattern: "^0x[0-9a-fA-F]{64}$"}
+        position: {type: integer, minimum: 0, maximum: 4}
+        signature: {type: string, maxLength: 4500}
     MuaMember:
       type: object
       required: [position, name, publicKey, viewer, kemKey, kemSignature]
@@ -473,7 +536,7 @@ components:
         handle: {oneOf: [{type: string}, {type: "null"}]}
     MuaCircle:
       type: object
-      required: [id, name, threshold, vault, members, payments, private, rotations]
+      required: [id, name, threshold, vault, members, payments, private, rotations, inviteExpiresAt]
       properties:
         id: {type: string}
         name: {type: string}
@@ -483,6 +546,7 @@ components:
         payments: {type: array, items: {$ref: "#/components/schemas/MuaPayment"}}
         private: {type: boolean}
         rotations: {type: array, items: {$ref: "#/components/schemas/MuaRotation"}}
+        inviteExpiresAt: {oneOf: [{type: string}, {type: "null"}]}
     HealthStatus:
       type: object
       properties:
@@ -490,4 +554,56 @@ components:
           type: string
       required:
         - status
-
+    RegisterAgentInput:
+      type: object
+      required: [account, agentKeyHash, kind, name, issuedAt, publicKey, signature]
+      properties:
+        account: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
+        agentKeyHash: {type: string, pattern: "^0x[0-9a-fA-F]{64}$"}
+        kind: {type: string, enum: [wallet, guard, treasury]}
+        name: {type: string, minLength: 1, maxLength: 40}
+        issuedAt: {type: integer, minimum: 0, maximum: 2147483647}
+        publicKey: {type: string, maxLength: 2700}
+        signature: {type: string, maxLength: 4500}
+    RegisterAgentResult:
+      type: object
+      required: [id]
+      properties:
+        id: {type: integer}
+    RegistryEntry:
+      type: object
+      required: [id, account, agentKeyHash, kind, name, issuedAt, publicKey, signature, createdAt]
+      properties:
+        id: {type: integer}
+        account: {type: string}
+        agentKeyHash: {type: string}
+        kind: {type: string, enum: [wallet, guard, treasury]}
+        name: {type: string}
+        issuedAt: {type: integer}
+        publicKey: {type: string}
+        signature: {type: string}
+        createdAt: {type: string}
+    RelayActionInput:
+      type: object
+      required: [account, action, publicKey, signature, deadline]
+      properties:
+        account: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
+        action: {type: string, enum: [execute, token, cancelRotate, agent]}
+        publicKey: {type: string, maxLength: 2700}
+        signature: {type: string, maxLength: 4500}
+        deadline: {type: integer, minimum: 0, maximum: 2147483647}
+        target: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
+        value: {type: string, maxLength: 78}
+        data: {type: string, maxLength: 1202}
+        token: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
+        to: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
+        amount: {type: string, maxLength: 78}
+    RelayResult:
+      type: object
+      required: [configured]
+      properties:
+        configured: {type: boolean}
+        reason: {type: string}
+        address: {type: string}
+        txHash: {type: string}
+        explorerUrl: {type: string}

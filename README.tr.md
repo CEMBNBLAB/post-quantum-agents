@@ -8,6 +8,14 @@ Geliştiren: [@CemBNB](https://x.com/CemBNB). [English](README.md)
 
 > Araştırma prototipidir. Denetlenmemiştir. Web uygulaması zincire işlem göndermez. Gerçek para ile kullanmayın.
 
+## PQ Safe Wallet: "BNB is Safe Now"
+
+[pqagents.fun/wallet](https://pqagents.fun/wallet). Bir BNB cüzdanının açık anahtarının görünür olup olmadığını kontrol edin, ardından yalnızca ML-DSA-65 imzasıyla harcayan bir cüzdan oluşturun. **Yalnızca BSC testnetinde** çalışır; ana ağ BEP-736 etkinleşene kadar ML-DSA doğrulayamaz. İşlem başı limit, 24 saatlik kayan tavan, isteğe bağlı gecikmeli vasi kurtarma, parolayla şifreli anahtarlar. [/verify](https://pqagents.fun/verify) imzaları ve sözleşme kodunu bağımsız doğrular. Denetlenmedi: gerçek para kullanmayın.
+
+Yeni: BEP-20 token'ları için ayrı limitler, `RELAYER_PRIVATE_KEY` tanımlandığında gazsız aktarıcı ve [/check](https://pqagents.fun/check) adresinde paylaşılabilir rozetli BNB Kuantum Risk Tarayıcısı.
+
+Otonom ajanlar: PQ Safe Wallet sahibi, bir bota limitli, süreli ve tek tuşla iptal edilebilen kendi ML-DSA-65 anahtarını verebilir ([Ajan Stüdyosu](https://pqagents.fun/agent)). Ajanlar ve cüzdanlar [kayıt defterinde](https://pqagents.fun/hub) isteğe bağlı olarak listelenir.
+
 ## Fikir
 
 Ajanın post-quantum bir anahtarı vardır. Bir niyet imzalar (kime, ne kadar, hangi zincirde, hangi sıra numarasıyla, ne zamana kadar). Doğrulayıcı hem imzayı hem harcama kurallarını kontrol eder; hepsi geçerse işlem yapılır.

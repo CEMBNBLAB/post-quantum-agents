@@ -20,6 +20,8 @@ contract PQAgentPrivateCircle {
     address private constant MLDSA65VERIFY = address(0x71);
     bytes32 public constant DOMAIN = keccak256("PQA_PRIVATE_PAYMENT_V1");
 
+    bytes32 public constant PREPARE_DOMAIN = keccak256("PQA_PRIVATE_PREPARE_V1");
+
     struct Approval {
         uint256 member;
         bytes publicKey;
@@ -39,6 +41,8 @@ contract PQAgentPrivateCircle {
     uint256 public threshold;
     uint256 public nonce;
     address public token;
+    /// Member signatures already used to create a payment slot.
+    mapping(bytes32 => bool) private prepared;
 
     bytes32 public constant ROTATE_DOMAIN = keccak256("PQA_PRIVATE_ROTATE_V1");
 
@@ -53,6 +57,7 @@ contract PQAgentPrivateCircle {
     error BadMember();
     error BadSignature();
     error AlreadySent();
+    error AlreadyPrepared();
 
     constructor(bytes32[] memory keyHashes, address[] memory viewKeys, uint256 threshold_, address token_) {
         if (block.chainid != 97) revert UnsupportedChain();
@@ -89,8 +94,28 @@ contract PQAgentPrivateCircle {
         return (p.to, euint64.unwrap(p.amount), euint64.unwrap(p.moved));
     }
 
+    function prepareDigest(address to, bytes32 encryptedAmount) public view returns (bytes32) {
+        return keccak256(abi.encode(PREPARE_DOMAIN, block.chainid, address(this), to, encryptedAmount));
+    }
+
     /// @notice Puts an encrypted amount on chain so members can read it before signing. Moves nothing.
-    function prepare(address to, externalEuint64 encryptedAmount, bytes calldata proof) external returns (uint256 id) {
+    /// @dev Anyone may relay it and pay gas, but only with a member's ML-DSA-65 signature, so strangers
+    ///      cannot fill the vault with payment slots. Each signature works once.
+    function prepare(
+        address to,
+        externalEuint64 encryptedAmount,
+        bytes calldata proof,
+        uint256 member,
+        bytes calldata publicKey,
+        bytes calldata signature
+    ) external returns (uint256 id) {
+        if (member >= keys.length || keccak256(publicKey) != keys[member]) revert BadMember();
+        bytes32 digest = prepareDigest(to, externalEuint64.unwrap(encryptedAmount));
+        if (prepared[digest]) revert AlreadyPrepared();
+        prepared[digest] = true;
+        (bool ok, bytes memory result) = MLDSA65VERIFY.staticcall(abi.encodePacked(publicKey, digest, signature));
+        if (!ok || result.length != 32 || abi.decode(result, (uint256)) != 1) revert BadSignature();
+
         euint64 amount = FHE.fromExternal(encryptedAmount, proof);
         FHE.allowThis(amount);
         _share(amount);

@@ -4,6 +4,7 @@ import { Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Shell } from '@/components/shell';
 import { HubProvider } from '@/lib/hub';
+import { KeysProvider } from '@/lib/keys';
 import CheckPage from '@/pages/check';
 import Chains from '@/pages/chains';
 import Home from '@/pages/home';
@@ -16,6 +17,9 @@ import NotFound from '@/pages/not-found';
 // The wallet library is only needed here.
 const AgentPage = lazy(() => import('@/pages/agent'));
 
+const AgentClassicPage = lazy(() => import('@/pages/agent-classic'));
+const WalletPage = lazy(() => import('@/pages/wallet'));
+const VerifyPage = lazy(() => import('@/pages/verify'));
 const MuaPage = lazy(() => import('@/pages/mua'));
 const MuaCirclePage = lazy(() => import('@/pages/mua-circle'));
 
@@ -32,6 +36,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <HubProvider>
+        <KeysProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
           <Shell>
             <RoutedErrorBoundary>
@@ -39,6 +44,15 @@ function App() {
                 <Route path="/" component={Home} />
                 <Route path="/agent">
                   <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><AgentPage /></Suspense>
+                </Route>
+                <Route path="/agent/classic">
+                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><AgentClassicPage /></Suspense>
+                </Route>
+                <Route path="/wallet">
+                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><WalletPage /></Suspense>
+                </Route>
+                <Route path="/verify">
+                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><VerifyPage /></Suspense>
                 </Route>
                 <Route path="/mua">
                   <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><MuaPage /></Suspense>
@@ -57,6 +71,7 @@ function App() {
             </RoutedErrorBoundary>
           </Shell>
         </WouterRouter>
+        </KeysProvider>
       </HubProvider>
     </QueryClientProvider>
   );

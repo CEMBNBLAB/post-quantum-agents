@@ -1,30 +1,34 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'wouter';
 import { ArrowRight, Search } from 'lucide-react';
-import { checkExposure, detectAddress, type NetworkStatus, type Outcome, type Report } from '@/lib/pqa/index';
+import { RiskBadge } from '@/components/risk-badge';
+import { detectAddress, type NetworkStatus, type Outcome } from '@/lib/pqa/index';
+import { identify } from '@/lib/onchain/published';
+import { scanAddress, type Scan } from '@/lib/scanner';
 import { useLang, usePageMeta } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 export default function CheckPage() {
   const { t, num } = useLang();
   const [address, setAddress] = useState('');
-  const [report, setReport] = useState<Report | null>(null);
+  const [scan, setScan] = useState<Scan | null>(null);
+  const report = scan?.report ?? null;
   const [busy, setBusy] = useState(false);
   const [invalid, setInvalid] = useState(false);
   // Ignores the answer to a request the visitor has since replaced.
   const request = useRef(0);
 
   usePageMeta(
-    t('Wallet quantum check | Post-Quantum Agents', 'Cüzdan kuantum kontrolü | Post-Quantum Agents'),
+    t('BNB Quantum Risk Scanner | Post-Quantum Agents', 'BNB Kuantum Risk Tarayıcısı | Post-Quantum Agents'),
     t(
-      'Paste a public wallet address to see whether its public key is already visible to a future quantum attacker.',
-      'Herkese açık cüzdan adresini yapıştır; açık anahtarının gelecekteki bir kuantum saldırganına görünür olup olmadığını öğren.',
+      'Scan a BNB Chain wallet, multisig or treasury: is its public key exposed, and is it protected by a post-quantum contract?',
+      'BNB Chain cüzdanını, çoklu imzayı ya da hazineyi tara: açık anahtarı görünüyor mu, post-quantum sözleşmeyle korunuyor mu?',
     ),
   );
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    setReport(null);
+    setScan(null);
     const id = ++request.current;
     if (!detectAddress(address)) {
       setInvalid(true);
@@ -33,9 +37,9 @@ export default function CheckPage() {
     }
     setInvalid(false);
     setBusy(true);
-    const result = await checkExposure(address);
+    const result = await scanAddress(address, identify);
     if (id !== request.current) return;
-    setReport(result);
+    setScan(result);
     setBusy(false);
   }
 
@@ -96,7 +100,7 @@ export default function CheckPage() {
   };
 
   const advice =
-    report?.outcome === 'exposed'
+    report?.outcome === 'exposed' && !scan?.verified
       ? [
           t('There is no need to panic or rush to move funds today.', 'Bugün panik yapmana veya parayı aceleyle taşımana gerek yok.'),
           t('For long-term savings, you can use a new address that has never signed anything. Its key is revealed again the first time you send from it.', 'Uzun vadeli birikim için hiç imza atmamış yeni bir adres kullanabilirsin. O adresten ilk gönderimde anahtarı yine görünür olur.'),
@@ -111,9 +115,9 @@ export default function CheckPage() {
     <>
       <section className="bg-rose">
         <div className="wrap py-14 lg:py-20">
-          <h1 className="display max-w-[20ch] text-4xl sm:text-6xl">{t('Can a quantum computer see your key?', 'Kuantum bilgisayar anahtarını görebilir mi?')}</h1>
+          <h1 className="display max-w-[20ch] text-4xl sm:text-6xl">{t('BNB Quantum Risk Scanner', 'BNB Kuantum Risk Tarayıcısı')}</h1>
           <p className="mt-5 max-w-[60ch] text-lg leading-relaxed">
-            {t('Paste a public wallet address: Solana, BNB Chain, Robinhood Chain or Ethereum. No wallet connection, no signature.', 'Herkese açık cüzdan adresini yapıştır: Solana, BNB Chain, Robinhood Chain veya Ethereum. Cüzdan bağlamak ve imza atmak yok.')}
+            {t('Scan any BNB Chain address, mainnet or testnet: a wallet, a DAO multisig or a protocol treasury. Ethereum, Robinhood Chain and Solana addresses work too. No wallet connection, no signature.', 'BNB Chain’de herhangi bir adresi tara (ana ağ veya testnet): cüzdan, DAO çoklu imzası ya da protokol hazinesi. Ethereum, Robinhood Chain ve Solana adresleri de çalışır. Cüzdan bağlamak ve imza atmak yok.')}
           </p>
           <form onSubmit={onSubmit} noValidate className="mt-8 flex max-w-3xl flex-col gap-2 sm:flex-row">
             <label htmlFor="check-address" className="sr-only">{t('Wallet address', 'Cüzdan adresi')}</label>
@@ -123,13 +127,13 @@ export default function CheckPage() {
               onChange={(e) => {
                 request.current++;
                 setAddress(e.target.value);
-                setReport(null);
+                setScan(null);
                 setInvalid(false);
                 setBusy(false);
               }}
             />
             <button type="submit" className="btn btn-ink" disabled={busy} data-testid="button-check">
-              <Search className="size-5" /> {busy ? t('Checking…', 'Kontrol ediliyor…') : t('Check', 'Kontrol et')}
+              <Search className="size-5" /> {busy ? t('Checking…', 'Kontrol ediliyor…') : t('Scan', 'Tara')}
             </button>
           </form>
           {invalid && (
@@ -144,7 +148,8 @@ export default function CheckPage() {
       </section>
 
       <div className="wrap py-12" aria-live="polite">
-        {report && (
+        {scan && <RiskBadge scan={scan} />}
+        {report && !scan?.verified && (
           <div className="max-w-3xl border-2 border-ink bg-card" data-testid="card-check-result">
             <div className={cn('p-6 sm:p-8', outcomes[report.outcome].tone)}>
               <h2 className="display text-3xl sm:text-4xl" data-testid="status-check-outcome">{outcomes[report.outcome].title}</h2>

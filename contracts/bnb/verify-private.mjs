@@ -36,7 +36,12 @@ await step('balance shared with members', vault.shareBalance());
 const sdk = sdkFor(wallet);
 const to = ethers.Wallet.createRandom().address;
 const enc = await sdk.encrypt({ values: [{ value: 25_000_000n, type: 'euint64' }], contractAddress: address, userAddress: wallet.address });
-await step('encrypted payment prepared', vault.prepare(to, enc.encryptedValues[0], enc.inputProof));
+const handle = ethers.hexlify(enc.encryptedValues[0]);
+// Only a member can create a payment slot; anyone may relay it.
+await assert.rejects(vault.prepare.staticCall(to, handle, enc.inputProof, 0, members[0].keys.publicKey, ml_dsa65.sign(ethers.getBytes(await vault.prepareDigest(to, handle)), ml_dsa65.keygen().secretKey)));
+console.log('ok - a stranger cannot create a payment slot');
+const allow = ml_dsa65.sign(ethers.getBytes(await vault.prepareDigest(to, handle)), members[0].keys.secretKey);
+await step('encrypted payment prepared', vault.prepare(to, handle, enc.inputProof, 0, members[0].keys.publicKey, allow));
 
 const reader = sdkFor(members[1].view);
 await reader.permits.grantPermit([address, CUSDC]);

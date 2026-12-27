@@ -48,7 +48,8 @@ const out = JSON.parse(solc.compile(JSON.stringify({
 const { abi, evm } = out.contracts['PQAgentAccount.sol'].PQAgentAccount;
 const publicKey = ethers.getBytes('0x' + state.agentPublicKey);
 const factory = new ethers.ContractFactory(abi, evm.bytecode.object, wallet);
-const args = [ethers.hexlify(keccak_256(publicKey)), LIMIT, state.recipient];
+// No period cap and no guardian for the sample agent.
+const args = [ethers.hexlify(keccak_256(publicKey)), LIMIT, state.recipient, 0, 0, ethers.ZeroHash, 0];
 
 if (!state.address && !state.deployTx) {
   if (balance < MIN_BALANCE) {

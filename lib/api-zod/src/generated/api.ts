@@ -9,6 +9,112 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Whether gasless relaying is available
+ */
+export const GetRelayStatusResponse = zod.object({
+  "configured": zod.boolean(),
+  "reason": zod.string().optional(),
+  "address": zod.string().optional(),
+  "txHash": zod.string().optional(),
+  "explorerUrl": zod.string().optional()
+})
+
+
+/**
+ * @summary Pay the gas for an ML-DSA-65 signed wallet action
+ */
+export const relayActionBodyAccountRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
+export const relayActionBodyPublicKeyMax = 2700;
+
+export const relayActionBodySignatureMax = 4500;
+
+export const relayActionBodyDeadlineMin = 0;
+export const relayActionBodyDeadlineMax = 2147483647;
+
+export const relayActionBodyTargetRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
+export const relayActionBodyValueMax = 78;
+
+export const relayActionBodyDataMax = 1202;
+
+export const relayActionBodyTokenRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
+export const relayActionBodyToRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
+export const relayActionBodyAmountMax = 78;
+
+
+
+export const RelayActionBody = zod.object({
+  "account": zod.string().regex(relayActionBodyAccountRegExp),
+  "action": zod.enum(['execute', 'token', 'cancelRotate', 'agent']),
+  "publicKey": zod.string().max(relayActionBodyPublicKeyMax),
+  "signature": zod.string().max(relayActionBodySignatureMax),
+  "deadline": zod.int().min(relayActionBodyDeadlineMin).max(relayActionBodyDeadlineMax),
+  "target": zod.string().regex(relayActionBodyTargetRegExp).optional(),
+  "value": zod.string().max(relayActionBodyValueMax).optional(),
+  "data": zod.string().max(relayActionBodyDataMax).optional(),
+  "token": zod.string().regex(relayActionBodyTokenRegExp).optional(),
+  "to": zod.string().regex(relayActionBodyToRegExp).optional(),
+  "amount": zod.string().max(relayActionBodyAmountMax).optional()
+})
+
+export const RelayActionResponse = zod.object({
+  "configured": zod.boolean(),
+  "reason": zod.string().optional(),
+  "address": zod.string().optional(),
+  "txHash": zod.string().optional(),
+  "explorerUrl": zod.string().optional()
+})
+
+
+/**
+ * @summary Listed post-quantum wallets and agents, newest first
+ */
+export const ListRegistryResponseItem = zod.object({
+  "id": zod.int(),
+  "account": zod.string(),
+  "agentKeyHash": zod.string(),
+  "kind": zod.enum(['wallet', 'guard', 'treasury']),
+  "name": zod.string(),
+  "issuedAt": zod.int(),
+  "publicKey": zod.string(),
+  "signature": zod.string(),
+  "createdAt": zod.string()
+})
+export const ListRegistryResponse = zod.array(ListRegistryResponseItem)
+
+
+/**
+ * @summary List a wallet or agent, signed by the wallet owner with ML-DSA-65
+ */
+export const registerAgentBodyAccountRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
+export const registerAgentBodyAgentKeyHashRegExp = new RegExp('^0x[0-9a-fA-F]{64}$');
+export const registerAgentBodyNameMin = 1;
+export const registerAgentBodyNameMax = 40;
+
+export const registerAgentBodyIssuedAtMin = 0;
+export const registerAgentBodyIssuedAtMax = 2147483647;
+
+export const registerAgentBodyPublicKeyMax = 2700;
+
+export const registerAgentBodySignatureMax = 4500;
+
+
+
+export const RegisterAgentBody = zod.object({
+  "account": zod.string().regex(registerAgentBodyAccountRegExp),
+  "agentKeyHash": zod.string().regex(registerAgentBodyAgentKeyHashRegExp),
+  "kind": zod.enum(['wallet', 'guard', 'treasury']),
+  "name": zod.string().min(registerAgentBodyNameMin).max(registerAgentBodyNameMax),
+  "issuedAt": zod.int().min(registerAgentBodyIssuedAtMin).max(registerAgentBodyIssuedAtMax),
+  "publicKey": zod.string().max(registerAgentBodyPublicKeyMax),
+  "signature": zod.string().max(registerAgentBodySignatureMax)
+})
+
+export const RegisterAgentResponse = zod.object({
+  "id": zod.int()
+})
+
+
+/**
  * Returns server health status
  * @summary Health check
  */
@@ -216,6 +322,9 @@ export const createMuaCircleBodyMemberKemKeyMax = 1600;
 
 export const createMuaCircleBodyMemberKemSignatureMax = 4500;
 
+export const createMuaCircleBodyInviteHoursMin = 1;
+export const createMuaCircleBodyInviteHoursMax = 720;
+
 
 
 export const CreateMuaCircleBody = zod.object({
@@ -228,7 +337,8 @@ export const CreateMuaCircleBody = zod.object({
   "kemKey": zod.string().max(createMuaCircleBodyMemberKemKeyMax).optional(),
   "kemSignature": zod.string().max(createMuaCircleBodyMemberKemSignatureMax).optional()
 }),
-  "private": zod.boolean().optional()
+  "private": zod.boolean().optional(),
+  "inviteHours": zod.int().min(createMuaCircleBodyInviteHoursMin).max(createMuaCircleBodyInviteHoursMax).optional()
 })
 
 export const CreateMuaCircleResponse = zod.object({
@@ -274,7 +384,8 @@ export const CreateMuaCircleResponse = zod.object({
   "signature": zod.string(),
   "publicKey": zod.union([zod.string(),zod.null()]).optional()
 }))
-}))
+})),
+  "inviteExpiresAt": zod.union([zod.string(),zod.null()])
 })
 
 
@@ -328,7 +439,8 @@ export const GetMuaCircleResponse = zod.object({
   "signature": zod.string(),
   "publicKey": zod.union([zod.string(),zod.null()]).optional()
 }))
-}))
+})),
+  "inviteExpiresAt": zod.union([zod.string(),zod.null()])
 })
 
 
@@ -402,7 +514,8 @@ export const JoinMuaCircleResponse = zod.object({
   "signature": zod.string(),
   "publicKey": zod.union([zod.string(),zod.null()]).optional()
 }))
-}))
+})),
+  "inviteExpiresAt": zod.union([zod.string(),zod.null()])
 })
 
 
@@ -484,7 +597,8 @@ export const ProposeMuaRotationResponse = zod.object({
   "signature": zod.string(),
   "publicKey": zod.union([zod.string(),zod.null()]).optional()
 }))
-}))
+})),
+  "inviteExpiresAt": zod.union([zod.string(),zod.null()])
 })
 
 
@@ -551,7 +665,8 @@ export const ApproveMuaRotationResponse = zod.object({
   "signature": zod.string(),
   "publicKey": zod.union([zod.string(),zod.null()]).optional()
 }))
-}))
+})),
+  "inviteExpiresAt": zod.union([zod.string(),zod.null()])
 })
 
 
@@ -606,7 +721,8 @@ export const ApplyMuaRotationResponse = zod.object({
   "signature": zod.string(),
   "publicKey": zod.union([zod.string(),zod.null()]).optional()
 }))
-}))
+})),
+  "inviteExpiresAt": zod.union([zod.string(),zod.null()])
 })
 
 
@@ -618,10 +734,17 @@ export const SetMuaVaultParams = zod.object({
 })
 
 export const setMuaVaultBodyVaultRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
+export const setMuaVaultBodyPositionMin = 0;
+export const setMuaVaultBodyPositionMax = 4;
+
+export const setMuaVaultBodySignatureMax = 4500;
+
 
 
 export const SetMuaVaultBody = zod.object({
-  "vault": zod.string().regex(setMuaVaultBodyVaultRegExp)
+  "vault": zod.string().regex(setMuaVaultBodyVaultRegExp),
+  "position": zod.int().min(setMuaVaultBodyPositionMin).max(setMuaVaultBodyPositionMax),
+  "signature": zod.string().max(setMuaVaultBodySignatureMax)
 })
 
 export const SetMuaVaultResponse = zod.object({
@@ -667,7 +790,8 @@ export const SetMuaVaultResponse = zod.object({
   "signature": zod.string(),
   "publicKey": zod.union([zod.string(),zod.null()]).optional()
 }))
-}))
+})),
+  "inviteExpiresAt": zod.union([zod.string(),zod.null()])
 })
 
 
@@ -754,7 +878,8 @@ export const ProposeMuaPaymentResponse = zod.object({
   "signature": zod.string(),
   "publicKey": zod.union([zod.string(),zod.null()]).optional()
 }))
-}))
+})),
+  "inviteExpiresAt": zod.union([zod.string(),zod.null()])
 })
 
 
@@ -821,7 +946,8 @@ export const ApproveMuaPaymentResponse = zod.object({
   "signature": zod.string(),
   "publicKey": zod.union([zod.string(),zod.null()]).optional()
 }))
-}))
+})),
+  "inviteExpiresAt": zod.union([zod.string(),zod.null()])
 })
 
 
@@ -834,10 +960,17 @@ export const SetMuaTransactionParams = zod.object({
 })
 
 export const setMuaTransactionBodyTxHashRegExp = new RegExp('^0x[0-9a-fA-F]{64}$');
+export const setMuaTransactionBodyPositionMin = 0;
+export const setMuaTransactionBodyPositionMax = 4;
+
+export const setMuaTransactionBodySignatureMax = 4500;
+
 
 
 export const SetMuaTransactionBody = zod.object({
-  "txHash": zod.string().regex(setMuaTransactionBodyTxHashRegExp)
+  "txHash": zod.string().regex(setMuaTransactionBodyTxHashRegExp),
+  "position": zod.int().min(setMuaTransactionBodyPositionMin).max(setMuaTransactionBodyPositionMax),
+  "signature": zod.string().max(setMuaTransactionBodySignatureMax)
 })
 
 export const SetMuaTransactionResponse = zod.object({
@@ -883,7 +1016,8 @@ export const SetMuaTransactionResponse = zod.object({
   "signature": zod.string(),
   "publicKey": zod.union([zod.string(),zod.null()]).optional()
 }))
-}))
+})),
+  "inviteExpiresAt": zod.union([zod.string(),zod.null()])
 })
 
 

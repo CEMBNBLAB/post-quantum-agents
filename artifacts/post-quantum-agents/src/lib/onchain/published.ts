@@ -1,0 +1,25 @@
+// Every runtime bytecode this project has published, to tell what is deployed at an address.
+export type ContractKind = 'account' | 'circle' | 'privateCircle';
+
+export async function identify(code: string) {
+  const [account, accountV3, accountV2, accountV1, circle, circleV1, priv, privV1, privV2] = await Promise.all([
+    import('./contract'), import('./contract-v3'), import('./contract-v2'), import('./contract-v1'), import('./circle-contract'), import('./circle-contract-v1'),
+    import('./private-contract'), import('./private-contract-v1'), import('./private-contract-v2'),
+  ]);
+  const list: [string, ContractKind, number, string][] = [
+    [account.RUNTIME, 'account', 4, 'PQAgentAccount v4 (PQ Safe Wallet with session agents)'],
+    [accountV3.RUNTIME_V3, 'account', 3, 'PQAgentAccount v3 (PQ Safe Wallet)'],
+    [accountV2.RUNTIME_V2, 'account', 2, 'PQAgentAccount v2 (PQ Safe Wallet)'],
+    [accountV1.RUNTIME_V1, 'account', 1, 'PQAgentAccount v1'],
+    [circle.RUNTIME, 'circle', 2, 'PQAgentCircle v2'],
+    [circleV1.RUNTIME_V1, 'circle', 1, 'PQAgentCircle v1'],
+    [priv.RUNTIME, 'privateCircle', 3, 'PQAgentPrivateCircle v3'],
+    [privV2.RUNTIME_V2, 'privateCircle', 2, 'PQAgentPrivateCircle v2'],
+    [privV1.RUNTIME_V1, 'privateCircle', 1, 'PQAgentPrivateCircle v1'],
+  ];
+  const found = list.find(([runtime]) => runtime === code);
+  if (!found) return null;
+  const [, kind, version, name] = found;
+  const source = kind === 'account' ? 'PQAgentAccount.sol' : kind === 'circle' ? 'PQAgentCircle.sol' : 'PQAgentPrivateCircle.sol';
+  return { kind, version, name, source };
+}

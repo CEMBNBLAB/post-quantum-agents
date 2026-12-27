@@ -55,8 +55,8 @@ export async function sendPayment(signer: Signer, address: string, p: SignedPaym
 export async function supportsRotation(provider: Provider, address: string): Promise<boolean> {
   const code = await provider.getCode(address);
   if (code === RUNTIME) return true;
-  const { RUNTIME: privateRuntime } = await import('./private-contract.ts');
-  return code === privateRuntime;
+  const [{ RUNTIME: current }, { RUNTIME_V2 }] = await Promise.all([import('./private-contract.ts'), import('./private-contract-v2.ts')]);
+  return code === current || code === RUNTIME_V2;
 }
 
 export interface SignedRotation {

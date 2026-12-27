@@ -8,10 +8,11 @@ import { bscTestnet } from '@zama-fhe/sdk/chains';
 import { createConfig } from '@zama-fhe/sdk/ethers';
 import { web } from '@zama-fhe/sdk/web';
 import { fromBase64 } from '@workspace/hub-protocol';
-import { keyHash } from '@workspace/hub-protocol/circle';
+import { keyHash, prepareDigest } from '@workspace/hub-protocol/circle';
 import { TESTNET } from './account.ts';
 import { ABI, BYTECODE, RUNTIME } from './private-contract.ts';
 import { RUNTIME_V1 } from './private-contract-v1.ts';
+import { RUNTIME_V2 } from './private-contract-v2.ts';
 
 /** Zama's test tokens on BSC testnet. Anyone can mint the underlying; both use 6 decimals. */
 export const USDC = '0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC';
@@ -62,7 +63,9 @@ export async function readPrivateVault(
   provider: Provider, address: string, members: { publicKey: string; viewer: string | null }[], threshold: number, refs: number[],
 ) {
   const code = await provider.getCode(address);
-  if (code !== RUNTIME && code !== RUNTIME_V1) return { genuine: false as const };
+  // V3 asks for a member signature to create a payment; earlier vaults do not have it.
+  const version = code === RUNTIME ? 3 : code === RUNTIME_V2 ? 2 : code === RUNTIME_V1 ? 1 : 0;
+  if (!version) return { genuine: false as const };
   const vault = new Contract(address, ABI, provider);
   const token = new Contract(CUSDC, ['function confidentialBalanceOf(address) view returns (bytes32)'], provider);
   const [hashes, viewers, onChainThreshold, tokenAddress, nonce, balanceHandle, block, payments] = await Promise.all([
@@ -89,7 +92,7 @@ export async function readPrivateVault(
     });
   if (!genuine) return { genuine: false as const };
   return {
-    genuine: true as const, size: hashes.length, nonce: Number(nonce), balanceHandle, now: block!.timestamp,
+    genuine: true as const, version, size: hashes.length, nonce: Number(nonce), balanceHandle, now: block!.timestamp,
     payments: new Map(payments),
   };
 }
@@ -111,15 +114,27 @@ export async function fundPrivateVault(signer: Signer, address: string, amount: 
   await send(vault.getFunction('shareBalance')());
 }
 
-/** Encrypts the amount in the browser and records it on chain. Returns the payment's id and handle. */
-export async function preparePayment(seed: string, provider: Provider, signer: Signer, address: string, to: string, amount: bigint) {
+const OLD_PREPARE = ['function prepare(address,bytes32,bytes) returns (uint256)'];
+
+/**
+ * Encrypts the amount in the browser and records it on chain. Returns the payment's id and handle.
+ * `member` signs for vaults that require it; pass null for older ones.
+ */
+export async function preparePayment(
+  seed: string, provider: Provider, signer: Signer, address: string, to: string, amount: bigint,
+  member: { position: number; publicKey: string; sign: (digest: Uint8Array) => Uint8Array } | null,
+) {
   const { encryptedValues, inputProof } = await sdk(seed, provider).encrypt({
     values: [{ value: amount, type: 'euint64' }],
     contractAddress: address as `0x${string}`,
     userAddress: (await signer.getAddress()) as `0x${string}`,
   });
   const vault = new Contract(address, ABI, signer);
-  const tx = await vault.getFunction('prepare')(to, encryptedValues[0], inputProof);
+  const handle0 = encryptedValues[0]!;
+  const hex = typeof handle0 === 'string' ? handle0 : '0x' + bytesToHex(handle0 as Uint8Array);
+  const tx = member
+    ? await vault.getFunction('prepare')(to, hex, inputProof, member.position, fromBase64(member.publicKey), member.sign(prepareDigest(address, to, hex)))
+    : await new Contract(address, OLD_PREPARE, signer).getFunction('prepare')(to, hex, inputProof);
   const receipt = await tx.wait();
   for (const log of receipt.logs) {
     const event = vault.interface.parseLog(log);
