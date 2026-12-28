@@ -56,3 +56,14 @@ Thumbs.db
 
 # BSC testnet throwaway keys
 contracts/bnb/.testnet/
+
+# Secrets and keys
+.env
+.env.*
+!.env.example
+*.pem
+*.pqa-wallet.json
+*.pqa-agent.json
+
+# Package tarballs
+*.tgz

@@ -3,7 +3,7 @@
 //   npm run deploy:stock-curve
 //   npm run deploy:stock-curve -- --smoke   also takes bNVDA from the faucet, launches one token and trades it
 // Needs 0.05 tBNB on the deployer; MIN_TBNB lowers that. FEE_RECIPIENT sets the platform treasury (defaults to the
-// deployer) and cannot be changed afterwards.
+// deployer); changing it afterwards takes the 24h admin timelock.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { ethers } from 'ethers';
 import { compile } from './compile.mjs';
@@ -43,7 +43,7 @@ const send = async (label, tx) => {
 
 const quotes = {};
 for (const symbol of STOCK_SYMBOLS) quotes[symbol] = await deploy(symbol, 'MockBStock', `Mock ${symbol} (Testnet)`, symbol);
-const curve = await deploy('curve', 'PQStockBondingCurve', 100, treasury, ROUTER);
+const curve = await deploy('curve', 'PQStockBondingCurve', 100, treasury, ROUTER, 86400); // 24h admin timelock
 const address = await curve.getAddress();
 for (const symbol of STOCK_SYMBOLS) {
   const { graduation, virtualQuote } = STOCK_SETTINGS[symbol];

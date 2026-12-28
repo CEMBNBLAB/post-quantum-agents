@@ -819,7 +819,7 @@ importers:
         version: 0.8.1
     devDependencies:
       '@types/node':
-        specifier: 'catalog:'
+        specifier: ^25.3.3
         version: 25.9.12
       '@wagmi/core':
         specifier: ^3.6.10

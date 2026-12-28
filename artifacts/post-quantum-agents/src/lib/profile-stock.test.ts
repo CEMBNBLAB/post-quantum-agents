@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeProfile, pairLabel, quoteSymbolOf, stockPositions, tradeLink } from './profile-stock.ts';
+import { mainnetTarget, mergeProfile, pairLabel, quoteSymbolOf, stockPositions, tradeLink } from './profile-stock.ts';
 import { STOCK_CURVE } from './onchain/stock-curve-deployment.ts';
 
 const me = '0x00000000000000000000000000000000000a11cE';
@@ -17,6 +17,7 @@ test('stock tokens link to their own board; BNB links are unchanged', () => {
   assert.equal(tradeLink('0xabc', 'bNVDA'), '/launchpad?quote=bNVDA&token=0xabc');
   assert.equal(tradeLink('0xabc'), '/launchpad?token=0xabc');
   assert.deepEqual([pairLabel(), pairLabel('bTSLA')], ['BNB', 'bTSLA']);
+  assert.deepEqual([mainnetTarget('bNVDA'), mainnetTarget('bSPY'), mainnetTarget(), mainnetTarget('BNB'), mainnetTarget('toString')], ['NVDAB', 'SPYB', null, null, null]);
 });
 
 test('only tokens the address launched or holds are kept, and unread balances are counted', async () => {

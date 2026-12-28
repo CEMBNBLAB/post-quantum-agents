@@ -1,26 +1,76 @@
 {
   "name": "@qpagents/sdk",
   "version": "0.1.0",
-  "description": "PQ Safe Wallet discovery and ML-DSA-65 verification helpers for BNB Chain. Testnet, unaudited.",
+  "description": "PQ Safe Wallet discovery, ML-DSA-65 and SLH-DSA verification, and v6 cold-key and circuit-breaker helpers for BNB Chain. BSC testnet, unaudited.",
   "license": "MIT",
+  "author": "CemBNB (https://x.com/CemBNB)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CEMBNBLAB/post-quantum-agents.git",
+    "directory": "lib/sdk"
+  },
+  "homepage": "https://pqagents.fun",
+  "bugs": {
+    "url": "https://github.com/CEMBNBLAB/post-quantum-agents/issues"
+  },
+  "keywords": [
+    "post-quantum",
+    "ml-dsa",
+    "slh-dsa",
+    "bep-736",
+    "bnb-chain",
+    "bsc",
+    "smart-wallet",
+    "eip-6963",
+    "wagmi"
+  ],
   "type": "module",
   "sideEffects": false,
-  "files": ["dist", "README.md"],
-  "exports": {
-    ".": "./src/index.ts",
-    "./wagmi": "./src/wagmi.ts"
+  "engines": {
+    "node": ">=20.19.0"
   },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "qpagents-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./wagmi": {
+      "qpagents-source": "./src/wagmi.ts",
+      "types": "./dist/wagmi.d.ts",
+      "import": "./dist/wagmi.js",
+      "default": "./dist/wagmi.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "publishConfig": {
+    "access": "public",
     "exports": {
-      ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-      "./wagmi": { "types": "./dist/wagmi.d.ts", "default": "./dist/wagmi.js" }
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./wagmi": {
+        "types": "./dist/wagmi.d.ts",
+        "import": "./dist/wagmi.js",
+        "default": "./dist/wagmi.js"
+      }
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "clean": "node -e \"for (const p of ['dist', 'tsconfig.tsbuildinfo']) require('node:fs').rmSync(p, { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
     "test": "node --test test/*.test.ts",
-    "prepack": "tsc -p tsconfig.json"
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@noble/hashes": "2.5.1",
@@ -31,12 +81,16 @@
     "viem": "2.x"
   },
   "peerDependenciesMeta": {
-    "@wagmi/core": { "optional": true },
-    "viem": { "optional": true }
+    "@wagmi/core": {
+      "optional": true
+    },
+    "viem": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@wagmi/core": "^3.6.10",
     "viem": "^2.58.15",
-    "@types/node": "catalog:"
+    "@types/node": "^25.3.3"
   }
 }

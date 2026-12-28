@@ -17,6 +17,7 @@ export function QuoteSelector({ value, onChange, disabled }: { value: QuoteSymbo
 
 export function QuoteBar({ value, onChange }: { value: QuoteSymbol; onChange: (symbol: QuoteSymbol) => void }) {
   const { t } = useLang();
+  const pair = QUOTE_PAIRS.find((p) => p.symbol === value);
   return (
     <div className="wrap space-y-3 pt-8" data-testid="bar-quote">
       <p className="flex flex-wrap items-center gap-2">
@@ -24,6 +25,9 @@ export function QuoteBar({ value, onChange }: { value: QuoteSymbol; onChange: (s
         <span className="inline-flex items-center gap-1 border-2 border-teal px-2 py-1 text-xs font-bold text-teal" data-testid="badge-bluechip"><ShieldCheck className="size-4" aria-hidden="true" />{t('Blue-Chip Whitelisted · Non-Rebasing', 'Blue-Chip Beyaz Liste · Rebase Yok')}</span>
       </p>
       <QuoteSelector value={value} onChange={onChange} />
+      {pair && !pair.native && <p className="mono inline-block border-2 border-ink bg-saffron px-2 py-1 text-xs font-bold" data-testid="text-mainnet-target">
+        {t(`Testnet mock: ${pair.symbol} · Mainnet target: ${pair.mainnetSymbol} (${pair.underlying} — not live here yet)`, `Testnet test tokenı: ${pair.symbol} · Mainnet hedefi: ${pair.mainnetSymbol} (${pair.underlying} — burada henüz yayında değil)`)}
+      </p>}
       {value !== 'BNB' && <p className="max-w-[80ch] text-sm">{t('bStocks here are test tokens made by this project. They are not shares, are not issued by or linked to any company or fund, and have no price feed or value.', 'Buradaki bStock’lar bu projenin yaptığı test tokenlarıdır. Hisse değildir; hiçbir şirket ya da fon tarafından çıkarılmamıştır ve onlarla bağlantılı değildir; fiyat verisi ve değeri yoktur.')}</p>}
     </div>
   );

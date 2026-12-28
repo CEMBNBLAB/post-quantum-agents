@@ -64,7 +64,7 @@ Otonom ajanlar: PQ Safe Wallet sahibi, bir bota limitli, süreli ve tek tuşla i
 
 ## Geliştirici SDK'sı
 
-[`@qpagents/sdk`](lib/sdk) (henüz npm'de değil): PQ Safe Wallet'ı EIP-6963 ile bulur, wagmi bağlayıcısı sağlar, ML-DSA-65 imzasını zincir dışında doğrular, `0x71` girdisini hazırlar ve zincirde ön derleyiciyi yoklar. Hızlı başlangıç: sitedeki `/sdk` sayfası.
+[`@qpagents/sdk`](lib/sdk) (npm için paketlendi, henüz npm'de yayımlanmadı): PQ Safe Wallet'ı EIP-6963 ile bulur, wagmi bağlayıcısı sağlar, ML-DSA-65 imzasını zincir dışında doğrular, `0x71` girdisini hazırlar ve zincirde ön derleyiciyi yoklar. Hızlı başlangıç: sitedeki `/sdk` sayfası.
 
 ## BEP-736 / Hooke uyumluluğu
 
@@ -75,7 +75,7 @@ Girdi `açık anahtar || 32 baytlık mesaj || imza` (ham; seçici ya da dolgu yo
 | ML-DSA-65 | `0x71` | 9.000 | 1952 / 3309 |
 | SLH-DSA-SHA2-128s | `0x72` | 30.000 | 32 / 7856 |
 
-Bu proje yalnızca `0x71` kullanır ve **yalnızca BSC testnetinde** (Hooke 21 Aralık 2026'dan beri). **BSC ana ağında etkin değil, kesin tarih yok** (BNB belgeleri Ocak 2027 ortası–sonunu hedefliyor; PQC takip sitesi "belirlenecek" diyor). opBNB'de bu ön derleyiciler yok. Sözleşmeler denetlenmedi.
+Bu proje sahip, ajan ve kasa imzaları için `0x71`, v6 soğuk anahtarı için `0x72` kullanır ve **yalnızca BSC testnetinde** (Hooke 21 Aralık 2026'dan beri). **BSC ana ağında etkin değil, kesin tarih yok** (BNB belgeleri Ocak 2027 ortası–sonunu hedefliyor; PQC takip sitesi "belirlenecek" diyor). opBNB'de bu ön derleyiciler yok. Sözleşmeler denetlenmedi.
 
 Bilinen nokta: `PQLaunchpad` v1'de sıfır taahhüt `AlreadyCommitted` (yanıltıcı ad) hatasıyla reddedilir; sonraki sözleşme sürümünde ayrı hata verilmeli.
 

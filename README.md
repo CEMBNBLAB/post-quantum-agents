@@ -8,6 +8,50 @@ Developed by [@CemBNB](https://x.com/CemBNB). [Türkçe](README.tr.md)
 
 > Research prototype. Nothing is audited. The agent lab sends no transactions; My agent and Mua use BSC testnet only. Do not use it with real funds.
 
+## At a glance
+
+```
+ Browser (web app, extension, @qpagents/sdk)          keys are made and kept here
+   │  ML-DSA-65 signatures, SLH-DSA cold-key signatures
+   ├──▶ BSC Testnet (97)   PQAgentAccount · vaults · Pre-Sale · bonding curves
+   │       precompiles 0x71 (ML-DSA-65) and 0x72 (SLH-DSA-SHA2-128s), BEP-736
+   ├──▶ API server + PostgreSQL   relayer (pays gas only), Mua, Hub, registries
+   └──▶ BSC Mainnet (56)   read-only: $PQA burn tracker, risk scanner
+```
+
+No project contract described here is deployed on BSC Mainnet, and the post-quantum precompiles are not active there. The `$PQA` token is on BSC Mainnet (`0x0dc7c94a5e0d912613682c10bb7183aecb137777`); the burn tracker only reads it.
+
+### The five sprint upgrades
+
+"In source" means written and tested on a local EVM in this repository, but not deployed or published.
+
+| # | Upgrade | Status |
+|---|---|---|
+| 01 | **$PQA burn tracker** ([/burns](https://pqagents.fun/burns), `GET /api/token/burns`) and **bStock pairs on [/profile](https://pqagents.fun/profile)** | Tracker reads BSC Mainnet; bStocks are mock test tokens on BSC Testnet |
+| 02 | **Dual-PQ wallets**: `PQAgentAccount` v6 with an ML-DSA-65 owner key and an SLH-DSA cold key checked at BEP-736 `0x72` | Shipped in the web app for BSC Testnet (28 December 2026). `0x72` flows tested on a local EVM only. Older wallets keep their code |
+| 03 | **Auto-Freeze circuit breaker**: `executeAsAgentChecked` records strikes and freezes the wallet; timelocked owner unfreeze with a cold-key veto | Part of v6, same status as 02 |
+| 04 | **bStocks mainnet ticker readiness** (NVDAB, TSLAB, AAPLB, MSFTB, SPYB) and **stock curve two-step admin transfer and timelock** | In source. The deployed Chapel curve is older: fixed admin and fee, immediate quote changes |
+| 05 | **[`@qpagents/sdk`](lib/sdk)**: standalone TypeScript SDK | Packaged for npm, **not published** |
+
+Nothing here has had an independent audit.
+
+## Dual-PQ cold key and Auto-Freeze (v6)
+
+[`PQAgentAccount`](contracts/bnb/PQAgentAccount.sol) v6:
+
+- **Cold key.** An SLH-DSA-SHA2-128s key, kept offline, verified at `0x72`. The owner key sets it once; only the cold key can then replace or remove it. It can unfreeze at once, change the breaker limit and replace a lost or stolen owner key.
+- **Strikes.** `executeAsAgentChecked` records a breach by an **active** agent's valid signature (target, per-payment limit, period limit or payment count) instead of reverting. Revoked and expired agents are refused and add no strike. At `maxStrikes` payments from the wallet stop.
+- **Unfreezing.** Without a cold key, the owner unfreezes at once. With one, the owner may only tighten the breaker and request an unfreeze that runs after the waiting period (one day if the wallet set none), which the cold key can cancel.
+- **Limits.** A thief with the owner key before a cold key exists can set their own, permanently. Nothing alerts you to an unfreeze request. The first v6 build, which the live site shipped briefly, lacks the cold-key lock and stays recognised as an earlier version.
+
+## Stock-paired launches and mainnet readiness
+
+The launchpad can quote a token in BNB or one of five **mock** bStocks (bNVDA, bAAPL, bMSFT, bTSLA, bSPY) through [`PQStockBondingCurve`](contracts/bnb/PQStockBondingCurve.sol) on BSC Testnet ([deployed contract](https://testnet.bscscan.com/address/0xE3199E6F52B57C556e9aa26114e7707a22651fdb)). The mocks are not shares and have no price feed or value.
+
+- [`quote-pairs.ts`](lib/hub-protocol/src/quote-pairs.ts) maps them to the mainnet tickers NVDAB, AAPLB, MSFTB, TSLAB and SPYB, with `deployed: false` and no token addresses. Its mainnet curve settings are copies of testnet placeholders.
+- The source version of the curve adds two-step admin transfer and a timelock (24 hours by default) for the fee, fee recipient and existing quote settings. Pausing, adding a new quote token and starting an admin transfer stay immediate.
+- Before any mainnet use: audit, and review of the issuer's transfer restrictions, which could stop a curve or pool from moving a real bStock.
+
 ## PQ Safe Wallet: "BNB is Safe Now"
 
 [pqagents.fun/wallet](https://pqagents.fun/wallet). Check whether a BNB wallet's ECDSA public key is already public, then create a wallet that spends only with an ML-DSA-65 signature. It runs on **BSC testnet only**; mainnet cannot verify ML-DSA until BEP-736 activates there.
@@ -81,7 +125,9 @@ The vault and wallet constructors accept chain 97, and chain 56 only if its `0x7
 
 ## Developer SDK
 
-[`@qpagents/sdk`](lib/sdk) (not on npm yet) finds PQ Safe Wallet by EIP-6963, adds a wagmi connector, verifies ML-DSA-65 off chain, encodes `0x71` calldata and probes a chain for the precompile. Quickstart: the site's `/sdk` page.
+[`@qpagents/sdk`](lib/sdk) finds PQ Safe Wallet by EIP-6963, adds a wagmi connector (`@qpagents/sdk/wagmi`), verifies ML-DSA-65 and SLH-DSA-SHA2-128s off chain, encodes `0x71`/`0x72` calldata, builds the v6 cold-key and agent digests, reads breaker status and probes a chain for the precompile. See its [README](lib/sdk/README.md) for examples.
+
+It is **packaged for npm but not published**: ESM with type declarations, checked by a test of what `npm pack` would ship. `pnpm --filter @qpagents/sdk build` and `pnpm --filter @qpagents/sdk test`.
 
 ## BEP-736 / Hooke compatibility
 
@@ -92,7 +138,7 @@ The vault and wallet constructors accept chain 97, and chain 56 only if its `0x7
 | ML-DSA-65 | `0x71` | 9,000 | 1952 / 3309 |
 | SLH-DSA-SHA2-128s | `0x72` | 30,000 | 32 / 7856 |
 
-This project uses `0x71` only, **on BSC testnet** (Hooke since 21 December 2026). **BSC mainnet is not active and has no confirmed date** ([BNB docs](https://docs.bnbchain.org/announce/hooke-bsc/) target mid to late January 2027; the [PQC tracker](https://pqc.bnbchain.org/) says TBD). opBNB does not have these precompiles. A mainnet upgrade alone would not move these contracts there: they are unaudited, and the vault and account only deploy on chain 97.
+This project uses `0x71` for owner, agent and vault signatures, and `0x72` for the v6 cold key, **on BSC testnet** (Hooke since 21 December 2026). **BSC mainnet is not active and has no confirmed date** ([BNB docs](https://docs.bnbchain.org/announce/hooke-bsc/) target mid to late January 2027; the [PQC tracker](https://pqc.bnbchain.org/) says TBD). opBNB does not have these precompiles. A mainnet upgrade alone would not move these contracts there: they are unaudited, and they have not been deployed there.
 
 ## Mua: private shared vaults on BSC testnet
 
@@ -144,7 +190,7 @@ agent ──sign(intent)──▶ verifier ──▶ signature · chain · nonce
 | Chain | Scheme | Native verification | In this repository |
 |---|---|---|---|
 | Solana | ML-DSA-44 | Proposals only ([SIMD-0759](https://solana.com/upgrades/post-quantum-transaction-signing), [SIMD-0772](https://github.com/solana-foundation/solana-improvement-documents/pull/772)) | Off-chain signing and verification |
-| BNB Chain | ML-DSA-65 | BSC testnet, precompile `0x71` ([BEP-736](https://github.com/bnb-chain/BEPs/blob/master/BEPs/BEP-736.md)); mainnet not active, date not confirmed | Off-chain demo, Solidity account and vault contracts |
+| BNB Chain | ML-DSA-65, SLH-DSA-SHA2-128s | BSC testnet, precompiles `0x71` and `0x72` ([BEP-736](https://github.com/bnb-chain/BEPs/blob/master/BEPs/BEP-736.md)); mainnet not active, date not confirmed | Off-chain demo, Solidity account and vault contracts |
 | Robinhood Chain | ML-DSA-65 | None; [Arbitrum roadmap](https://blog.arbitrum.io/post-quantum-roadmap-2027) targets 2027 | Off-chain signing and verification |
 
 ## Run it
@@ -182,7 +228,9 @@ It compiles `PQAgentAccount`, asks the live `0x71` precompile to verify a signat
 |---|---|
 | `artifacts/post-quantum-agents` | Web app (English / Turkish) |
 | `artifacts/post-quantum-agents/src/lib/pqa` | Signing, policy and verification library, with tests |
-| `contracts/bnb` | `PQAgentAccount`, `PQAgentCircle`, `PQAgentPrivateCircle`, tests and testnet checks |
+| `contracts/bnb` | `PQAgentAccount`, `PQAgentCircle`, `PQAgentPrivateCircle`, launchpad and bonding-curve contracts, tests and testnet checks |
+| `lib/sdk` | `@qpagents/sdk` |
+| `artifacts/pq-safe-extension` | Browser extension |
 | `artifacts/api-server/src/routes/mua.ts` | Mua circles: invites, proposals, signatures |
 | `docs/PQA-0001-post-quantum-agents.md` | Specification |
 

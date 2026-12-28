@@ -1,7 +1,7 @@
 import path from 'path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defaultClientConditions, defineConfig } from 'vite';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 
@@ -48,6 +48,8 @@ export default defineConfig({
       : []),
   ],
   resolve: {
+    // Use @qpagents/sdk's TypeScript sources; its published exports point at dist.
+    conditions: ['qpagents-source', ...defaultClientConditions],
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),
       '@assets': path.resolve(

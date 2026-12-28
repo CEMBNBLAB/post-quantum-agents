@@ -19,10 +19,13 @@ const [alice, bob, fees] = [addr(0xa11ce), addr(0xb0b), addr(0xfee)];
 const V = E('30');
 const G = E('60');
 
-async function setup({ fee = 100n, creationFee = 0n } = {}) {
+const HOUR = 3600;
+const DAY = 24 * HOUR;
+
+async function setup({ fee = 100n, creationFee = 0n, delay = 0 } = {}) {
   const net = await chain();
   const router = await net.deploy(mock('MockRouter'), [addr(0x999)]);
-  const curve = await net.deploy(curveC, [fee, fees, router.address]);
+  const curve = await net.deploy(curveC, [fee, fees, router.address, delay]);
   for (const who of [alice, bob]) await net.send(who, E('1'));
   const stocks = {};
   for (const symbol of SYMBOLS) {
@@ -69,7 +72,22 @@ async function setup({ fee = 100n, creationFee = 0n } = {}) {
     for (const who of [alice, bob]) await token.call('mint', [who, E('200')]);
     return token;
   };
-  return { net, router, curve, stocks, quote, approve, create, buy, sell, info, balance, solvent, odd };
+  /** Queue a change, wait out the default delay, execute it. */
+  const timelocked = async (kind, args) => {
+    const opId = await queue(curve, net, kind, args);
+    net.warp(DAY);
+    await curve.call(`execute${kind}`, [opId, ...args]);
+    return opId;
+  };
+  const reconfigure = (token, symbol, graduation, virtual, creation, enabled) => timelocked('QuoteTokenConfig', [token.address, symbol, graduation, virtual, creation, enabled]);
+  return { net, router, curve, stocks, timelocked, reconfigure, quote, approve, create, buy, sell, info, balance, solvent, odd };
+}
+
+/** Queues an operation and returns its id, read from the event. */
+async function queue(curve, net, kind, args) {
+  await curve.call(`queue${kind}`, args);
+  const log = net.logs.map((l) => curve.iface.parseLog(l)).find((e) => e?.name === 'TimelockQueued');
+  return log.args.opId;
 }
 
 test('a token can be launched and traded against each whitelisted bStock, each with its own accounting', async () => {
@@ -101,22 +119,22 @@ test('only the admin configures quotes, and only sane 18-decimal contracts are a
   }
   await token.call('setDecimals', [6]);
   await reverts(curve.call('setQuoteToken', [token.address, 'X', G, V, 0n, true]), 'BadConfig');
-  for (const args of [[501n, fees, router.address], [100n, ethers.ZeroAddress, router.address], [100n, fees, ethers.ZeroAddress]]) await assert.rejects(net.deploy(curveC, args));
+  for (const args of [[501n, fees, router.address], [100n, ethers.ZeroAddress, router.address], [100n, fees, ethers.ZeroAddress]]) await assert.rejects(net.deploy(curveC, [...args, 0]));
 });
 
 test('a quote that is not whitelisted, or was removed, cannot be launched or bought', async () => {
-  const { curve, quote, create, buy, sell, balance, odd } = await setup();
+  const { curve, quote, create, buy, sell, balance, odd, reconfigure } = await setup();
   const stranger = await odd({ whitelist: false });
   await reverts(create({ stock: stranger }), 'QuoteNotWhitelisted');
   const token = await create({ initial: E('1') });
-  await curve.call('setQuoteToken', [quote.address, 'bNVDA', G, V, 0n, false]);
+  await reconfigure(quote, 'bNVDA', G, V, 0n, false);
   await reverts(create(), 'QuoteNotWhitelisted');
   await reverts(buy(token, E('1')), 'QuoteNotWhitelisted');
   await sell(token, await balance(token, alice));
 });
 
 test('pausing stops launches and buys but never sells', async () => {
-  const { curve, quote, create, buy, sell, balance, info, solvent } = await setup();
+  const { curve, quote, create, buy, sell, balance, info, solvent, reconfigure } = await setup();
   const token = await create({ initial: E('5') });
   await curve.call('setQuotePaused', [quote.address, true]);
   await reverts(create(), 'QuotePaused');
@@ -127,7 +145,7 @@ test('pausing stops launches and buys but never sells', async () => {
   await sell(token, held / 2n);
   assert.equal((await balance(quote, alice)) - before, q.quoteOut);
   // Changing the settings does not lift a pause.
-  await curve.call('setQuoteToken', [quote.address, 'bNVDA', G, V, 0n, true]);
+  await reconfigure(quote, 'bNVDA', G, V, 0n, true);
   await reverts(buy(token, E('1')), 'QuotePaused');
   await curve.call('setQuotePaused', [quote.address, false]);
   await buy(token, E('1'));
@@ -136,9 +154,9 @@ test('pausing stops launches and buys but never sells', async () => {
 });
 
 test('later config changes do not move the curve of an existing token', async () => {
-  const { curve, quote, create, buy, sell, balance, info, solvent } = await setup();
+  const { quote, create, buy, sell, balance, info, solvent, reconfigure } = await setup();
   const token = await create({ initial: E('10') });
-  await curve.call('setQuoteToken', [quote.address, 'bNVDA', E('1'), E('2'), 0n, true]);
+  await reconfigure(quote, 'bNVDA', E('1'), E('2'), 0n, true);
   const i = await info(token);
   assert.deepEqual([i.graduationThreshold, i.virtualQuoteReserve], [G, V]);
   await buy(token, E('1'));
@@ -354,6 +372,209 @@ test('MockBStock is a plain ERC-20 with a faucet and a per-address cooldown', as
   await assert.rejects(elsewhere.deploy(stockC, ['x', 'x']));
 });
 
-test('the runtime fits the contract size limit', () => {
-  assert.ok((curveC.runtime.length - 2) / 2 <= 24_576);
+test('the runtime fits the contract size limit', (t) => {
+  const size = (curveC.runtime.length - 2) / 2;
+  t.diagnostic(`PQStockBondingCurve runtime: ${size} bytes`);
+  assert.ok(size < 24_576);
+});
+
+test('the constructor bounds the timelock; zero means 24 hours', async () => {
+  const { net, router, curve } = await setup();
+  assert.equal(await curve.call('adminTimelock'), 86400n);
+  for (const delay of [1, HOUR - 1, 7 * DAY + 1]) await assert.rejects(net.deploy(curveC, [100n, fees, router.address, delay]), `delay ${delay}`);
+  for (const delay of [HOUR, 7 * DAY]) assert.equal(await (await net.deploy(curveC, [100n, fees, router.address, delay])).call('adminTimelock'), BigInt(delay));
+  const short = await net.deploy(curveC, [100n, fees, router.address, HOUR]);
+  const opId = await queue(short, net, 'FeeBps', [200n]);
+  net.warp(HOUR);
+  await short.call('executeFeeBps', [opId, 200n]);
+  assert.equal(await short.call('feeBps'), 200n);
+});
+
+test('admin transfer takes two steps and only the named account can accept', async () => {
+  const { curve, quote } = await setup();
+  const admin = await curve.call('owner');
+  assert.equal(admin, await curve.call('admin'));
+  await reverts(curve.from(alice).call('transferOwnership', [alice]), 'NotAdmin');
+  await reverts(curve.call('transferOwnership', [ethers.ZeroAddress]), 'BadConfig');
+  await reverts(curve.call('transferOwnership', [admin]), 'BadConfig');
+  await reverts(curve.call('cancelOwnershipTransfer'), 'NoPendingTransfer');
+  await reverts(curve.from(alice).call('acceptOwnership'), 'NotPendingOwner');
+
+  await curve.call('transferOwnership', [alice]);
+  assert.equal(await curve.call('owner'), admin);
+  await reverts(curve.from(bob).call('acceptOwnership'), 'NotPendingOwner');
+  await reverts(curve.from(bob).call('cancelOwnershipTransfer'), 'NotAdmin');
+  await curve.call('cancelOwnershipTransfer');
+  await reverts(curve.from(alice).call('acceptOwnership'), 'NotPendingOwner');
+
+  // Naming someone else replaces the earlier nominee.
+  await curve.call('transferOwnership', [alice]);
+  await curve.call('transferOwnership', [bob]);
+  await reverts(curve.from(alice).call('acceptOwnership'), 'NotPendingOwner');
+  await curve.from(bob).call('acceptOwnership');
+  assert.deepEqual([await curve.call('owner'), await curve.call('admin'), await curve.call('pendingOwner'), await curve.call('adminEpoch')], [bob, bob, ethers.ZeroAddress, 2n]);
+  await reverts(curve.from(bob).call('acceptOwnership'), 'NotPendingOwner');
+  for (const [name, args] of [['setQuotePaused', [quote.address, true]], ['queueFeeBps', [1n]], ['queueFeeRecipient', [alice]], ['transferOwnership', [alice]], ['cancelTimelockOp', [ethers.ZeroHash]]]) {
+    await reverts(curve.call(name, args), 'NotAdmin');
+  }
+  await curve.from(bob).call('setQuotePaused', [quote.address, true]);
+});
+
+test('a registered quote can only be changed or disabled through the timelock', async () => {
+  const { net, curve, quote, reconfigure } = await setup();
+  await reverts(curve.call('setQuoteToken', [quote.address, 'bNVDA', G, V, 0n, false]), 'QuoteAlreadyConfigured');
+  await reverts(curve.call('setQuoteToken', [quote.address, 'bNVDA', E('1'), E('2'), 0n, true]), 'QuoteAlreadyConfigured');
+  const args = [quote.address, 'bNVDA', G, V, 0n, false];
+  const opId = await queue(curve, net, 'QuoteTokenConfig', args);
+  assert.equal((await curve.call('getQuoteConfig', [quote.address])).enabled, true);
+  await reverts(curve.call('executeQuoteTokenConfig', [opId, ...args]), 'TimelockNotReady');
+  net.warp(DAY);
+  await curve.call('executeQuoteTokenConfig', [opId, ...args]);
+  assert.equal((await curve.call('getQuoteConfig', [quote.address])).enabled, false);
+  // Disabled is still registered: re-enabling is timelocked too, and the list has no duplicate.
+  await reverts(curve.call('setQuoteToken', [quote.address, 'bNVDA', G, V, 0n, true]), 'QuoteAlreadyConfigured');
+  await reconfigure(quote, 'bNVDA', G, V, 0n, true);
+  assert.equal((await curve.call('getQuoteTokens')).length, SYMBOLS.length);
+});
+
+test('a queued operation runs only between eta and expiry, once, with the same parameters', async () => {
+  const { net, curve, quote } = await setup();
+  const opId = await queue(curve, net, 'FeeBps', [200n]);
+  const op = await curve.call('timelockOps', [opId]);
+  assert.deepEqual([op.eta, op.expiresAt - op.eta, op.epoch, op.executed, op.canceled], [BigInt(net.now + DAY), BigInt(7 * DAY), 1n, false, false]);
+  await reverts(curve.call('executeFeeBps', [opId, 200n]), 'TimelockNotReady');
+  net.warp(DAY - 1);
+  await reverts(curve.call('executeFeeBps', [opId, 200n]), 'TimelockNotReady');
+  net.warp(1);
+  await reverts(curve.call('executeFeeBps', [opId, 500n]), 'OperationMismatch');
+  await reverts(curve.call('executeFeeRecipient', [opId, alice]), 'OperationMismatch');
+  await reverts(curve.call('executeQuoteTokenConfig', [opId, quote.address, 'bNVDA', G, V, 0n, false]), 'OperationMismatch');
+  await reverts(curve.from(alice).call('executeFeeBps', [opId, 200n]), 'NotAdmin');
+  await reverts(curve.call('executeFeeBps', [ethers.id('none'), 200n]), 'UnknownOperation');
+  await curve.call('executeFeeBps', [opId, 200n]);
+  await reverts(curve.call('executeFeeBps', [opId, 200n]), 'OperationExecuted');
+  await reverts(curve.call('cancelTimelockOp', [opId]), 'OperationExecuted');
+
+  // The last second still works; one later does not.
+  const [onTime, late] = [await queue(curve, net, 'FeeBps', [300n]), await queue(curve, net, 'FeeBps', [400n])];
+  net.warp(8 * DAY);
+  await curve.call('executeFeeBps', [onTime, 300n]);
+  net.warp(1);
+  await reverts(curve.call('executeFeeBps', [late, 400n]), 'TimelockExpired');
+  assert.equal(await curve.call('feeBps'), 300n);
+});
+
+test('every parameter of a queued quote change is bound', async () => {
+  const { net, curve, quote, stocks } = await setup();
+  const args = [quote.address, 'bNVDA', G, V, 1n, true];
+  const opId = await queue(curve, net, 'QuoteTokenConfig', args);
+  net.warp(DAY);
+  for (const [i, other] of [stocks.bSPY.address, 'OTHER', G + 1n, V + 1n, 2n, false].entries()) {
+    await reverts(curve.call('executeQuoteTokenConfig', [opId, ...args.with(i, other)]), 'OperationMismatch');
+  }
+  await curve.call('executeQuoteTokenConfig', [opId, ...args]);
+});
+
+test('identical requests are separate operations, and cancelling one leaves the other', async () => {
+  const { net, curve } = await setup();
+  const [first, second] = [await queue(curve, net, 'FeeRecipient', [bob]), await queue(curve, net, 'FeeRecipient', [bob])];
+  assert.notEqual(first, second);
+  assert.equal(await curve.call('timelockNonce'), 2n);
+  await reverts(curve.from(alice).call('cancelTimelockOp', [first]), 'NotAdmin');
+  await curve.call('cancelTimelockOp', [first]);
+  await reverts(curve.call('cancelTimelockOp', [first]), 'OperationCanceled');
+  await reverts(curve.call('cancelTimelockOp', [ethers.id('none')]), 'UnknownOperation');
+  net.warp(DAY);
+  await reverts(curve.call('executeFeeRecipient', [first, bob]), 'OperationCanceled');
+  await curve.call('executeFeeRecipient', [second, bob]);
+  assert.equal(await curve.call('feeRecipient'), bob);
+});
+
+test('bad values are refused when queued', async () => {
+  const { curve, quote, odd } = await setup();
+  await reverts(curve.call('queueFeeBps', [501n]), 'BadConfig');
+  await reverts(curve.call('queueFeeRecipient', [ethers.ZeroAddress]), 'BadConfig');
+  await reverts(curve.call('queueFeeRecipient', [curve.address]), 'BadConfig');
+  for (const args of [[addr(0x123), 'X', G, V, 0n], [quote.address, '', G, V, 0n], [quote.address, 'X', 1n, V, 0n], [quote.address, 'X', G, E('10001'), 0n], [quote.address, 'X', E('101'), E('1'), 0n], [quote.address, 'X', G, V, G + 1n]]) {
+    await reverts(curve.call('queueQuoteTokenConfig', [...args, true]), 'BadConfig');
+  }
+  // The token is checked again at execution: its decimals changed in between.
+  const token = await odd();
+  await curve.call('queueQuoteTokenConfig', [token.address, 'ODD', G, V, 0n, false]);
+  await token.call('setDecimals', [6]);
+  await reverts(curve.call('executeQuoteTokenConfig', [ethers.ZeroHash, token.address, 'ODD', G, V, 0n, false]), 'BadConfig');
+  assert.equal(await curve.call('timelockNonce'), 1n);
+});
+
+test('a change of admin voids everything the previous admin queued, even after it changes back', async () => {
+  const { net, curve, quote } = await setup();
+  const admin = await curve.call('owner');
+  const args = [quote.address, 'bNVDA', G, V, 0n, false];
+  const feeOp = await queue(curve, net, 'FeeBps', [500n]);
+  const recipientOp = await queue(curve, net, 'FeeRecipient', [alice]);
+  const quoteOp = await queue(curve, net, 'QuoteTokenConfig', args);
+  await curve.call('transferOwnership', [bob]);
+  await curve.from(bob).call('acceptOwnership');
+  net.warp(DAY);
+  const stale = async (who) => {
+    await reverts(curve.from(who).call('executeFeeBps', [feeOp, 500n]), 'StaleOperation');
+    await reverts(curve.from(who).call('executeFeeRecipient', [recipientOp, alice]), 'StaleOperation');
+    await reverts(curve.from(who).call('executeQuoteTokenConfig', [quoteOp, ...args]), 'StaleOperation');
+  };
+  await stale(bob);
+  await curve.from(bob).call('transferOwnership', [admin]);
+  await curve.call('acceptOwnership');
+  await stale(admin);
+  assert.deepEqual([await curve.call('feeBps'), await curve.call('feeRecipient')], [100n, fees]);
+});
+
+test('a new fee and recipient apply to later trades and claims of existing curves', async () => {
+  const { curve, quote, create, buy, sell, balance, solvent, timelocked } = await setup();
+  const token = await create({ initial: E('10') });
+  assert.equal(await curve.call('accruedFees', [quote.address]), E('0.1'));
+  await timelocked('FeeBps', [500n]);
+  await timelocked('FeeRecipient', [bob]);
+  await buy(token, E('10'));
+  assert.equal(await curve.call('accruedFees', [quote.address]), E('0.6'));
+  const q = await curve.call('quoteSell', [token.address, E('1000')]);
+  assert.equal(q.fee, ((q.quoteOut + q.fee) * 500n + 9999n) / 10_000n);
+  await sell(token, E('1000'));
+  await solvent([token]);
+  const owed = await curve.call('accruedFees', [quote.address]);
+  const before = await balance(quote, bob);
+  await curve.call('claimFees', [quote.address]);
+  assert.equal((await balance(quote, bob)) - before, owed);
+  assert.equal(await balance(quote, fees), 0n);
+  // Graduation still sells out the curve with the new fee.
+  await buy(token, E('90'), bob);
+  assert.equal((await curve.call('getTokenInfo', [token.address])).quoteReserve, G);
+  await solvent([token]);
+});
+
+test('even a quote token that is the admin cannot change settings in the middle of a trade', async () => {
+  const { curve, create, buy, odd } = await setup();
+  const stock = await odd();
+  const token = await create({ stock, initial: E('1') });
+  await curve.call('transferOwnership', [stock.address]);
+  await stock.call('arm', [curve.address, curve.iface.encodeFunctionData('acceptOwnership')]);
+  await buy(token, E('1'), alice, 0n, stock);
+  assert.equal(await curve.call('admin'), stock.address);
+  const config = [stock.address, 'ODD', G, V, 0n, false];
+  for (const [name, args] of [['executeFeeBps', [ethers.ZeroHash, 1n]], ['executeFeeRecipient', [ethers.ZeroHash, alice]], ['executeQuoteTokenConfig', [ethers.ZeroHash, ...config]],
+    ['queueQuoteTokenConfig', config], ['setQuoteToken', config], ['setQuotePaused', [stock.address, true]]]) {
+    await stock.call('arm', [curve.address, curve.iface.encodeFunctionData(name, args)]);
+    const before = await stock.call('blocked');
+    await buy(token, E('1'), alice, 0n, stock);
+    assert.equal(await stock.call('blocked'), before + 1n, name);
+  }
+  assert.deepEqual([await curve.call('feeBps'), (await curve.call('getQuoteConfig', [stock.address])).paused], [100n, false]);
+});
+
+test('the ABI keeps every function, event and error the deployed Chapel curve is called with', () => {
+  const iface = new ethers.Interface(curveC.abi);
+  const deployed = ['feeBps()', 'feeRecipient()', 'dexRouter()', 'admin()', 'createToken(address,string,string,string,bytes,bytes,uint256,uint256)', 'buy(address,uint256,uint256)',
+    'sell(address,uint256,uint256)', 'migrateLiquidity(address)', 'claimFees(address)', 'quoteBuy(address,uint256)', 'quoteSell(address,uint256)', 'getQuoteConfig(address)',
+    'getQuoteTokens()', 'getTokenCount()', 'getTokenInfo(address)', 'getTokens(uint256,uint256)', 'accruedFees(address)', 'creationDigest(address,address,string,string,string)',
+    'setQuoteToken(address,string,uint256,uint256,uint256,bool)', 'setQuotePaused(address,bool)'];
+  for (const signature of deployed) assert.ok(iface.getFunction(signature), signature);
 });

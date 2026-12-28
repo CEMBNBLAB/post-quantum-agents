@@ -1,4 +1,5 @@
 // The bStock-paired part of /profile: which tokens belong on it, their quote pair and their trade link.
+import { MAINNET_TICKERS, type QuoteSymbol } from '@workspace/hub-protocol/quote-pairs';
 import type { Token } from './onchain/curve.ts';
 import type { StockToken } from './onchain/stock-curve.ts';
 import type { Profile, Position } from './profile-data.ts';
@@ -12,6 +13,8 @@ export const quoteSymbolOf = (quoteToken: string, quotes: Quotes): string | null
 /** A stock token needs its quote in the link: without it the launchpad opens the BNB board. */
 export const tradeLink = (token: string, quote?: string) => (quote ? `/launchpad?quote=${quote}&token=${token}` : `/launchpad?token=${token}`);
 export const pairLabel = (quote?: string) => quote ?? 'BNB';
+/** The mainnet ticker a testnet bStock stands in for; null for BNB and anything unlisted. */
+export const mainnetTarget = (quote?: string) => (quote && quote !== 'BNB' && Object.hasOwn(MAINNET_TICKERS, quote) ? MAINNET_TICKERS[quote as QuoteSymbol].mainnetSymbol : null);
 
 export interface StockProfile { positions: Position[]; missing: number }
 
