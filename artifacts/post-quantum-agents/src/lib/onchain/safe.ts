@@ -2,10 +2,13 @@
 // Digests are built here, never taken from an RPC server. No browser APIs, so it also runs under Node.
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { hexToBytes } from '@noble/hashes/utils.js';
-import { AbiCoder, Contract, ContractFactory, Interface, ZeroAddress, ZeroHash, getBytes, id, keccak256, type Provider, type Signer } from 'ethers';
+import { AbiCoder, Contract, ContractFactory, Interface, ZeroAddress, ZeroHash, decodeBytes32String, getBytes, id, keccak256, type Provider, type Signer } from 'ethers';
 import { ABI, BYTECODE, RUNTIME } from './contract.ts';
 import { RUNTIME_V2 } from './contract-v2.ts';
 import { RUNTIME_V3 } from './contract-v3.ts';
+import { RUNTIME_V4 } from './contract-v4.ts';
+import { RUNTIME_V5 } from './contract-v5.ts';
+import { RUNTIME_V6_INITIAL } from './contract-v6-initial.ts';
 
 export const DAY = 24 * 60 * 60;
 
@@ -63,8 +66,10 @@ export async function deploySafe(signer: Signer, r: SafeRecord): Promise<string>
 
 export async function readSafe(provider: Provider, address: string) {
   const runtime = await provider.getCode(address);
-  // Older wallets keep working: token limits need v3 or later, session agents v4.
-  const version = runtime === RUNTIME ? 4 : runtime === RUNTIME_V3 ? 3 : runtime === RUNTIME_V2 ? 2 : 0;
+  // Older wallets keep working: token limits need v3 or later, session agents v4 or later.
+  // The first v6 is still version 6, but has the older cold-key and breaker rules.
+  const initialV6 = runtime === RUNTIME_V6_INITIAL;
+  const version = runtime === RUNTIME || initialV6 ? 6 : runtime === RUNTIME_V5 ? 5 : runtime === RUNTIME_V4 ? 4 : runtime === RUNTIME_V3 ? 3 : runtime === RUNTIME_V2 ? 2 : 0;
   if (!version) return { genuine: false as const };
   const c = new Contract(address, ABI, provider);
   const read = <T,>(name: string) => c.getFunction(name)() as Promise<T>;
@@ -74,7 +79,7 @@ export async function readSafe(provider: Provider, address: string) {
     read<string>('pendingKeyHash'), read<bigint>('pendingKeyReadyAt'), read<bigint>('pendingLimitsReadyAt'), read<bigint>('pendingLimit'), read<bigint>('pendingPeriodLimit'), read<bigint>('rotationDelay'),
   ]);
   return {
-    genuine: true as const, version, balance, now: block!.timestamp, keyHash, nonce: Number(nonce), limit, periodLimit, periodSpent,
+    genuine: true as const, version, initialV6, balance, now: block!.timestamp, keyHash, nonce: Number(nonce), limit, periodLimit, periodSpent,
     guardian: guardian === ZeroHash ? null : guardian, guardianNonce: Number(guardianNonce), delay: Number(delay),
     pendingKey: pendingKey === ZeroHash ? null : pendingKey, pendingKeyReadyAt: Number(pendingKeyReadyAt),
     limitsReadyAt: Number(limitsReadyAt), pendingLimit, pendingPeriodLimit,
@@ -151,9 +156,9 @@ export async function readToken(provider: Provider, account: string, token: stri
 }
 export type TokenState = Awaited<ReturnType<typeof readToken>>;
 
-export const encodeSelfCall = (name: 'setLimits' | 'setTokenLimits' | 'removeGuardian' | 'addSessionAgent' | 'addSessionAgentList' | 'revokeSessionAgent', args: unknown[] = []) => new Interface(ABI).encodeFunctionData(name, args);
+export const encodeSelfCall = (name: 'setSlhDsaKey' | 'setMaxStrikes' | 'setLimits' | 'setTokenLimits' | 'removeGuardian' | 'addSessionAgent' | 'addSessionAgentList' | 'revokeSessionAgent', args: unknown[] = []) => new Interface(ABI).encodeFunctionData(name, args);
 
-export async function relaySimple(signer: Signer, account: string, name: 'executeRotate' | 'applyLimits' | 'applyTokenLimits', args: string[] = []): Promise<string> {
+export async function relaySimple(signer: Signer, account: string, name: 'executeRotate' | 'executeUnfreeze' | 'applyLimits' | 'applyTokenLimits', args: string[] = []): Promise<string> {
   return (await new Contract(account, ABI, signer).getFunction(name)(...args)).hash as string;
 }
 
@@ -173,4 +178,74 @@ export function contractError(e: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+// ---- v6: the SLH-DSA cold key and the circuit breaker ----
+
+const v6Digest = (domain: string, account: string, types: string[], values: unknown[]) =>
+  getBytes(keccak256(coder.encode(['bytes32', 'uint256', 'address', ...types], [word(domain), 97, account, ...values])));
+
+export const unfreezeDigest = (account: string, recoveryNonce: number, scheme: 0x71 | 0x72, deadline: number) =>
+  v6Digest('PQA_UNFREEZE_V1', account, ['uint256', 'uint8', 'uint256'], [recoveryNonce, scheme, deadline]);
+export const requestUnfreezeDigest = (account: string, recoveryNonce: number, requestNonce: number, deadline: number) =>
+  v6Digest('PQA_REQUEST_UNFREEZE_V1', account, ['uint256', 'uint256', 'uint256'], [recoveryNonce, requestNonce, deadline]);
+export const cancelUnfreezeDigest = (account: string, recoveryNonce: number, deadline: number) =>
+  v6Digest('PQA_CANCEL_UNFREEZE_V1', account, ['uint256', 'uint256'], [recoveryNonce, deadline]);
+export const slhRotateKeyDigest = (account: string, recoveryNonce: number, newKey: string, deadline: number) =>
+  v6Digest('PQA_SLH_ROTATE_KEY_V1', account, ['uint256', 'bytes32', 'uint256'], [recoveryNonce, newKey, deadline]);
+export const slhMaxStrikesDigest = (account: string, recoveryNonce: number, maxStrikes: number, deadline: number) =>
+  v6Digest('PQA_SLH_MAX_STRIKES_V1', account, ['uint256', 'uint256', 'uint256'], [recoveryNonce, maxStrikes, deadline]);
+
+/**
+ * Signed before a first cold key is set, to show its holder really has the private half: a mistyped key could never
+ * be replaced. No contract function accepts this digest.
+ */
+export const coldProofDigest = (account: string, key: string, deadline: number) =>
+  v6Digest('PQA_SLH_KEY_PROOF_V1', account, ['bytes32', 'uint256'], [key, deadline]);
+
+/** Null for wallets older than v6, which have neither feature. */
+export async function readBreaker(provider: Provider, account: string, version: number, initialV6 = false) {
+  if (version < 6) return null;
+  const c = new Contract(account, ABI, provider);
+  const read = <T,>(name: string) => c.getFunction(name)() as Promise<T>;
+  const [slhKey, maxStrikes, strikes, frozen, reason, at, recoveryNonce, requestNonce, unfreezeReadyAt, delay, block] = await Promise.all([
+    read<string>('slhDsaPublicKey'), read<bigint>('maxStrikes'), read<bigint>('strikeCount'), read<boolean>('vaultFrozen'),
+    read<string>('lastViolationReason'), read<bigint>('lastViolationAt'), read<bigint>('recoveryNonce'),
+    // The first v6 has no unfreeze requests.
+    initialV6 ? 0n : read<bigint>('unfreezeRequestNonce'), initialV6 ? 0n : read<bigint>('pendingUnfreeze'), read<bigint>('rotationDelay'), provider.getBlock('latest'),
+  ]);
+  return {
+    slhKey: slhKey === ZeroHash ? null : slhKey, maxStrikes: Number(maxStrikes), strikes: Number(strikes), frozen,
+    reason: reason === ZeroHash ? null : decodeBytes32String(reason), at: Number(at), recoveryNonce: Number(recoveryNonce), now: block!.timestamp,
+    requestNonce: Number(requestNonce), unfreezeReadyAt: Number(unfreezeReadyAt), wait: Number(delay) || DAY,
+  };
+}
+export type BreakerState = NonNullable<Awaited<ReturnType<typeof readBreaker>>>;
+
+export interface SignedBreaker { publicKey: Uint8Array; signature: Uint8Array; deadline: number }
+
+const signBreaker = (ownerSeed: string, digest: Uint8Array, deadline: number): SignedBreaker => {
+  const { publicKey, secretKey } = safeKeys(ownerSeed);
+  return { publicKey, signature: ml_dsa65.sign(digest, secretKey), deadline };
+};
+
+/** Signs with the owner's ML-DSA-65 key, in the browser. Works only while no cold key is set. */
+export const signUnfreeze = (account: string, state: { recoveryNonce: number; now: number }, ownerSeed: string) =>
+  signBreaker(ownerSeed, unfreezeDigest(account, state.recoveryNonce, 0x71, state.now + 900), state.now + 900);
+
+/** With a cold key set, the owner can only ask; the request runs after the waiting period. */
+export const signRequestUnfreeze = (account: string, state: { recoveryNonce: number; requestNonce: number; now: number }, ownerSeed: string) =>
+  signBreaker(ownerSeed, requestUnfreezeDigest(account, state.recoveryNonce, state.requestNonce, state.now + 900), state.now + 900);
+
+export async function relayUnfreeze(signer: Signer, account: string, a: SignedBreaker, scheme: 0x71 | 0x72 = 0x71): Promise<string> {
+  return (await new Contract(account, ABI, signer).getFunction('unfreezeVault')(scheme, a.publicKey, a.signature, a.deadline)).hash as string;
+}
+
+export async function relayRequestUnfreeze(signer: Signer, account: string, a: SignedBreaker): Promise<string> {
+  return (await new Contract(account, ABI, signer).getFunction('requestUnfreeze')(a.publicKey, a.signature, a.deadline)).hash as string;
+}
+
+/** Sends a change the cold key signed offline. `value` is the new key or limit, where the call has one. */
+export async function relayColdAction(signer: Signer, account: string, name: 'rotateSlhDsaKey' | 'setMaxStrikesWithSlh' | 'cancelUnfreeze', a: SignedBreaker, value?: string | number): Promise<string> {
+  return (await new Contract(account, ABI, signer).getFunction(name)(a.publicKey, a.signature, ...(value === undefined ? [] : [value]), a.deadline)).hash as string;
 }

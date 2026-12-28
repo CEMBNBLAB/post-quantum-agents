@@ -25,6 +25,8 @@ jobs:
           pnpm --filter @workspace/post-quantum-agents test
           pnpm --filter @workspace/api-server test
           node --test scripts/serve-static.test.mjs
+          pnpm --filter @qpagents/sdk run typecheck
+          pnpm --filter @qpagents/sdk test
       - name: Contract tests
         working-directory: contracts/bnb
         run: |

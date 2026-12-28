@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-/// @title PQAgentAccount (v4): PQ Safe Wallet with scoped post-quantum sub-agents
+/// @title PQAgentAccount (v6): PQ Safe Wallet with scoped sub-agents, a hash-based cold key and a circuit breaker
 /// @notice An account on BNB Smart Chain whose every action needs an ML-DSA-65 signature, verified by the
 ///         BEP-736 precompile (Hooke hard fork). Rolling spending caps for BNB and for each BEP-20 token, and
 ///         timelocked guardian recovery.
-/// @dev UNAUDITED reference implementation. Testnet only. Deployable on chain 97 only.
+/// @dev UNAUDITED reference implementation. Deployable on chain 97, and on 56 once its precompile is live.
+///      Adding an allowed recipient waits for the delay; removing one and revoking an agent are immediate.
 ///      What the guardian can do: ask for a new owner key, which takes effect only after `rotationDelay`
 ///      unless the owner cancels. It can never move funds. It recovers a LOST key: whoever holds a stolen
 ///      owner key can cancel a recovery, and can spend up to the limits.
@@ -15,14 +16,34 @@ pragma solidity ^0.8.24;
 ///      Session agents are further ML-DSA-65 keys the owner delegates to. An agent can only send BNB, with no
 ///      calldata, to its own listed targets, within its own per-payment and 24 hour limits, until it expires
 ///      or the owner revokes it. Its payments also count against the wallet's limits.
+///      Cold key (optional): an SLH-DSA-SHA2-128s key, checked by the 0x72 precompile. The owner key can set it
+///      ONCE; after that only the cold key itself can replace or remove it. It can replace the owner key, lift a
+///      freeze at once, loosen the breaker and cancel the owner's unfreeze request.
+///      Circuit breaker: a correctly signed payment by an active agent that breaks policy, sent through
+///      `executeAsAgentChecked`, is recorded as a strike; at `maxStrikes` the vault freezes and pays nothing.
+///      `executeAsAgent` reverts instead and so records nothing.
+///      With no cold key the owner key unfreezes and sets the breaker freely. With one, the owner key may only
+///      tighten the breaker and REQUEST an unfreeze, which takes effect after the waiting period unless the cold
+///      key cancels it. So a lost cold key cannot lock funds: the owner waits. It also means a thief of the owner
+///      key gets through a freeze if the cold key holder does not act within that period.
+///      Limits of this design: if no cold key is set, a thief of the owner key can set their own, and it cannot
+///      be taken back (a guardian rotation replaces the owner key, not the cold key), so set one early. Rotation
+///      and recovery never lift a freeze, but they drop a pending unfreeze request.
 contract PQAgentAccount {
     address private constant MLDSA65VERIFY = address(0x71);
+    address private constant SLHDSA128SVERIFY = address(0x72);
+    bytes32 public constant UNFREEZE_DOMAIN = keccak256("PQA_UNFREEZE_V1");
+    bytes32 public constant SLH_RECOVER_DOMAIN = keccak256("PQA_SLH_RECOVER_OWNER_V1");
+    bytes32 public constant SLH_ROTATE_KEY_DOMAIN = keccak256("PQA_SLH_ROTATE_KEY_V1");
+    bytes32 public constant SLH_MAX_STRIKES_DOMAIN = keccak256("PQA_SLH_MAX_STRIKES_V1");
+    bytes32 public constant REQUEST_UNFREEZE_DOMAIN = keccak256("PQA_REQUEST_UNFREEZE_V1");
+    bytes32 public constant CANCEL_UNFREEZE_DOMAIN = keccak256("PQA_CANCEL_UNFREEZE_V1");
     bytes32 public constant DOMAIN = keccak256("PQA_AGENT_ACTION_V1");
     bytes32 public constant ROTATE_DOMAIN = keccak256("PQA_GUARDIAN_ROTATE_V1");
     bytes32 public constant CANCEL_DOMAIN = keccak256("PQA_CANCEL_ROTATE_V1");
     bytes32 public constant TOKEN_DOMAIN = keccak256("PQA_TOKEN_TRANSFER_V1");
     bytes32 public constant SESSION_DOMAIN = keccak256("PQA_SESSION_ACTION_V1");
-    uint256 public constant VERSION = 4;
+    uint256 public constant VERSION = 6;
     uint256 public constant MAX_AGENT_TARGETS = 10;
     uint256 public constant MAX_AGENT_LIFETIME = 365 days;
     uint256 public constant MIN_DELAY = 1 hours;
@@ -97,6 +118,30 @@ contract PQAgentAccount {
     mapping(bytes32 => uint256) private agentNonces;
     mapping(bytes32 => Window) private agentWindows;
 
+    struct QueuedRecipient {
+        uint64 readyAt;
+        uint64 epoch;
+    }
+
+    mapping(address => QueuedRecipient) private queuedRecipients;
+
+    /// The optional SLH-DSA-SHA2-128s cold key; zero when not set.
+    bytes32 public slhDsaPublicKey;
+    /// Moves on with every cold-key action and every unfreeze, so their signatures work once.
+    uint256 public recoveryNonce;
+    /// Zero turns automatic freezing off; strikes are still counted.
+    uint256 public maxStrikes = 3;
+    uint256 public strikeCount;
+    bool public vaultFrozen;
+    bytes32 public lastViolationReason;
+    uint256 public lastViolationAt;
+    /// Counts the owner's unfreeze requests. Separate from `recoveryNonce`, so the owner key cannot use up
+    /// signatures the cold key holder is preparing offline.
+    uint256 public unfreezeRequestNonce;
+    uint256 private unfreezeReadyAt;
+    uint64 private unfreezeEpoch;
+    bool private entered;
+
     event AgentAdded(bytes32 indexed agentKeyHash, uint256 perTxLimit, uint256 dailyLimit, uint64 expiresAt);
     event AgentTarget(bytes32 indexed agentKeyHash, address indexed target);
     event AgentRevoked(bytes32 indexed agentKeyHash);
@@ -106,12 +151,21 @@ contract PQAgentAccount {
     event TokenLimitsSet(address indexed token, uint256 limit, uint256 periodLimit);
     event TokenLimitsQueued(address indexed token, uint256 limit, uint256 periodLimit, uint256 readyAt);
     event RecipientSet(address indexed recipient, bool isAllowed);
+    event RecipientQueued(address indexed recipient, uint256 readyAt);
     event LimitsSet(uint256 limit, uint256 periodLimit);
     event LimitsQueued(uint256 limit, uint256 periodLimit, uint256 readyAt);
     event KeyRotated(bytes32 publicKeyHash);
     event RotationRequested(bytes32 newKeyHash, uint256 readyAt);
     event RotationCancelled(bytes32 newKeyHash);
     event GuardianRemoved();
+    event PolicyViolationRecorded(bytes32 indexed agentKeyHash, bytes32 indexed reason, uint256 strikeCount, uint256 maxStrikes);
+    event VaultAutoFrozen(uint256 strikeCount);
+    event VaultUnfrozen(uint8 scheme);
+    event MaxStrikesSet(uint256 maxStrikes);
+    event SlhDsaKeySet(bytes32 publicKey);
+    event OwnerRecoveredWithSlh(bytes32 newKeyHash);
+    event UnfreezeRequested(uint256 readyAt);
+    event UnfreezeCancelled();
 
     error Expired();
     error WrongKey();
@@ -131,6 +185,21 @@ contract PQAgentAccount {
     error NotAToken();
     error UnknownAgent();
     error AgentExpired();
+    error VaultFrozen();
+    error NoSlhKey();
+    error ColdKeyAlreadySet();
+    error ColdKeyRequired();
+    error AlreadyPending();
+    error Reentrancy();
+
+    /// @dev On everything that moves value, checks a signature or changes who holds the account. The policy
+    ///      functions reached through `execute` are `onlySelf` and unguarded.
+    modifier nonReentrant() {
+        if (entered) revert Reentrancy();
+        entered = true;
+        _;
+        entered = false;
+    }
 
     constructor(
         bytes32 publicKeyHash_,
@@ -142,7 +211,10 @@ contract PQAgentAccount {
         uint256 rotationDelay_
     ) payable {
         // Elsewhere 0x71 is missing or is something else (ArbWasm on Arbitrum chains), which would lock funds.
-        if (block.chainid != 97) revert UnsupportedChain();
+        // On 56 it exists only after the Hooke fork: an active precompile answers empty input with 32 bytes.
+        if (block.chainid != 97 && block.chainid != 56) revert UnsupportedChain();
+        (bool live, bytes memory answer) = MLDSA65VERIFY.staticcall("");
+        if (!live || answer.length != 32) revert UnsupportedChain();
         if (publicKeyHash_ == bytes32(0)) revert BadPolicy();
         if (periodLimit_ != 0 && (periodDuration_ < MIN_DELAY || periodDuration_ > MAX_DELAY)) revert BadPolicy();
         if (rotationDelay_ != 0 && (rotationDelay_ < MIN_DELAY || rotationDelay_ > MAX_DELAY)) revert BadPolicy();
@@ -187,13 +259,14 @@ contract PQAgentAccount {
         uint256 value,
         bytes calldata data,
         uint256 deadline
-    ) external {
+    ) external nonReentrant {
         if (block.timestamp > deadline) revert Expired();
         if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
         if (target == address(this)) {
             if (value != 0) revert NotAllowed();
         } else {
             if (data.length != 0) revert CalldataNotAllowed();
+            if (value != 0 && vaultFrozen) revert VaultFrozen();
             if (value > limit) revert OverLimit();
             if (!allowed[target] && !anyRecipient) revert NotAllowed();
         }
@@ -229,34 +302,312 @@ contract PQAgentAccount {
     }
 
     /// @notice A payment signed by a session agent's own ML-DSA-65 key. Anyone may relay it.
+    ///         A payment outside the policy reverts, so nothing is recorded.
     function executeAsAgent(
         bytes calldata publicKey,
         bytes calldata signature,
         address target,
         uint256 value,
         uint256 deadline
-    ) external {
+    ) external nonReentrant {
+        if (vaultFrozen) revert VaultFrozen();
         if (block.timestamp > deadline) revert Expired();
         bytes32 agent = keccak256(publicKey);
-        Session storage s = sessions[agent];
-        if (s.perTxLimit == 0 || s.epoch != keyEpoch) revert UnknownAgent();
-        if (block.timestamp >= s.expiresAt) revert AgentExpired();
-        if (!sessionTargets[agent][s.generation][target] || (!anyRecipient && !allowed[target])) revert NotAllowed();
-        if (value == 0 || value > s.perTxLimit || value > limit) revert OverLimit();
+        _revertFor(_policyBreach(agent, target, value));
 
         uint256 current = agentNonces[agent];
         _verify(publicKey, agentDigest(agent, target, value, current, deadline), signature);
-        agentNonces[agent] = current + 1;
-        _spend(agentWindows[agent], s.dailyLimit, value, 1 days);
-        if (periodLimit != 0) {
-            _spend(nativeWindow, periodLimit, value, _window());
-            // Agents may fill only half of the wallet's payment slots, so they cannot lock the owner out.
-            if (nativeWindow.tail - nativeWindow.head > MAX_LIVE_SPENDS / 2) revert TooManyPayments();
-        }
+        _revertFor(_capBreach(agent, value));
+        _payAsAgent(agent, current, target, value);
+    }
 
+    /// @notice The same payment, but a breach of policy by an ACTIVE agent's valid signature is recorded as a
+    ///         strike instead of reverting, and uses up that signature. A revoked or expired agent is refused as
+    ///         by `executeAsAgent`, so an old key cannot freeze the vault. Anyone may relay it.
+    function executeAsAgentChecked(
+        bytes calldata publicKey,
+        bytes calldata signature,
+        address target,
+        uint256 value,
+        uint256 deadline
+    ) external nonReentrant returns (bool executed, bytes32 violationCode) {
+        if (vaultFrozen) revert VaultFrozen();
+        if (block.timestamp > deadline) revert Expired();
+        bytes32 agent = keccak256(publicKey);
+        violationCode = _policyBreach(agent, target, value);
+        if (violationCode == "AGENT_REVOKED" || violationCode == "AGENT_EXPIRED") _revertFor(violationCode);
+        uint256 current = agentNonces[agent];
+        // Before anything is counted: only the agent's own signature can create a strike.
+        _verify(publicKey, agentDigest(agent, target, value, current, deadline), signature);
+
+        if (violationCode == bytes32(0)) violationCode = _capBreach(agent, value);
+        if (violationCode != bytes32(0)) {
+            agentNonces[agent] = current + 1;
+            _strike(agent, violationCode);
+            return (false, violationCode);
+        }
+        _payAsAgent(agent, current, target, value);
+        return (true, bytes32(0));
+    }
+
+    /// @dev The policy checks that need no spending history. Zero when the payment passes them.
+    function _policyBreach(bytes32 agent, address target, uint256 value) private view returns (bytes32) {
+        Session storage s = sessions[agent];
+        if (s.perTxLimit == 0 || s.epoch != keyEpoch) return "AGENT_REVOKED";
+        if (block.timestamp >= s.expiresAt) return "AGENT_EXPIRED";
+        if (!sessionTargets[agent][s.generation][target] || (!anyRecipient && !allowed[target])) return "TARGET_NOT_ALLOWED";
+        if (value == 0 || value > s.perTxLimit || value > limit) return "OVER_LIMIT";
+        return bytes32(0);
+    }
+
+    /// @dev The agent's daily cap, then the wallet's period cap, without spending from either.
+    function _capBreach(bytes32 agent, uint256 value) private view returns (bytes32) {
+        bytes32 code = _windowBreach(agentWindows[agent], sessions[agent].dailyLimit, value, 1 days, MAX_LIVE_SPENDS);
+        // Agents may fill only half of the wallet's payment slots, so they cannot lock the owner out.
+        if (code == bytes32(0) && periodLimit != 0) {
+            code = _windowBreach(nativeWindow, periodLimit, value, _window(), MAX_LIVE_SPENDS / 2);
+        }
+        return code;
+    }
+
+    function _windowBreach(Window storage w, uint256 cap, uint256 value, uint256 duration, uint256 slots)
+        private
+        view
+        returns (bytes32)
+    {
+        uint256 first = w.head;
+        uint256 total = w.total;
+        for (; first < w.tail && w.spends[first].time + duration <= block.timestamp; first++) {
+            total -= w.spends[first].amount;
+        }
+        if (value > type(uint192).max || total + value > cap) return "OVER_PERIOD_LIMIT";
+        if (w.tail - first >= slots) return "TOO_MANY_PAYMENTS";
+        return bytes32(0);
+    }
+
+    function _revertFor(bytes32 code) private pure {
+        if (code == bytes32(0)) return;
+        if (code == "AGENT_REVOKED") revert UnknownAgent();
+        if (code == "AGENT_EXPIRED") revert AgentExpired();
+        if (code == "TARGET_NOT_ALLOWED") revert NotAllowed();
+        if (code == "OVER_LIMIT") revert OverLimit();
+        if (code == "OVER_PERIOD_LIMIT") revert OverPeriodLimit();
+        revert TooManyPayments();
+    }
+
+    function _payAsAgent(bytes32 agent, uint256 current, address target, uint256 value) private {
+        agentNonces[agent] = current + 1;
+        _spend(agentWindows[agent], sessions[agent].dailyLimit, value, 1 days);
+        _spend(nativeWindow, periodLimit, value, _window());
         (bool success,) = target.call{value: value}("");
         if (!success) revert CallFailed();
         emit AgentPaid(agent, current, target, value);
+    }
+
+    // ---- Circuit breaker ----
+
+    function _strike(bytes32 agent, bytes32 reason) private {
+        uint256 count = ++strikeCount;
+        lastViolationReason = reason;
+        lastViolationAt = block.timestamp;
+        emit PolicyViolationRecorded(agent, reason, count, maxStrikes);
+        _freezeIfDue();
+    }
+
+    function _freezeIfDue() private {
+        if (maxStrikes != 0 && strikeCount >= maxStrikes && !vaultFrozen) {
+            vaultFrozen = true;
+            emit VaultAutoFrozen(strikeCount);
+        }
+    }
+
+    /// @notice Zero turns automatic freezing off. It never lifts a freeze. With a cold key set, the owner may
+    ///         only tighten: enable it, or lower it.
+    function setMaxStrikes(uint256 newMaxStrikes) external onlySelf {
+        if (slhDsaPublicKey != bytes32(0) && (newMaxStrikes == 0 || (maxStrikes != 0 && newMaxStrikes > maxStrikes))) {
+            revert ColdKeyRequired();
+        }
+        _setMaxStrikes(newMaxStrikes);
+    }
+
+    function slhMaxStrikesDigest(uint256 newMaxStrikes, uint256 deadline) public view returns (bytes32) {
+        return keccak256(
+            abi.encode(SLH_MAX_STRIKES_DOMAIN, block.chainid, address(this), recoveryNonce, newMaxStrikes, deadline)
+        );
+    }
+
+    /// @notice Any breaker setting, on the cold key's signature. Anyone may relay it.
+    function setMaxStrikesWithSlh(
+        bytes calldata slhPublicKey,
+        bytes calldata signature,
+        uint256 newMaxStrikes,
+        uint256 deadline
+    ) external nonReentrant {
+        if (block.timestamp > deadline) revert Expired();
+        bytes32 digest = slhMaxStrikesDigest(newMaxStrikes, deadline);
+        recoveryNonce++;
+        _verifySlh(slhPublicKey, digest, signature);
+        _setMaxStrikes(newMaxStrikes);
+    }
+
+    function _setMaxStrikes(uint256 newMaxStrikes) private {
+        maxStrikes = newMaxStrikes;
+        emit MaxStrikesSet(newMaxStrikes);
+        _freezeIfDue();
+    }
+
+    function unfreezeDigest(uint8 scheme, uint256 deadline) public view returns (bytes32) {
+        return keccak256(abi.encode(UNFREEZE_DOMAIN, block.chainid, address(this), recoveryNonce, scheme, deadline));
+    }
+
+    /// @notice Lifts a freeze and clears the strikes at once: with the cold key (scheme 0x72), or with the owner
+    ///         key (0x71) only while no cold key is set. Anyone may relay it.
+    function unfreezeVault(uint8 scheme, bytes calldata publicKey, bytes calldata signature, uint256 deadline)
+        external
+        nonReentrant
+    {
+        if (block.timestamp > deadline) revert Expired();
+        if (!vaultFrozen && strikeCount == 0) revert NothingPending();
+        bytes32 digest = unfreezeDigest(scheme, deadline);
+        recoveryNonce++;
+        if (scheme == 0x71) {
+            if (slhDsaPublicKey != bytes32(0)) revert ColdKeyRequired();
+            if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
+            _verify(publicKey, digest, signature);
+        } else if (scheme == 0x72) {
+            _verifySlh(publicKey, digest, signature);
+        } else {
+            revert BadPolicy();
+        }
+        _unfreeze(scheme);
+    }
+
+    function requestUnfreezeDigest(uint256 deadline) public view returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                REQUEST_UNFREEZE_DOMAIN, block.chainid, address(this), recoveryNonce, unfreezeRequestNonce, deadline
+            )
+        );
+    }
+
+    /// @notice With a cold key set, the owner key asks for a frozen vault to be unfrozen after the waiting
+    ///         period. Only while frozen, so it cannot be armed ahead of a freeze.
+    function requestUnfreeze(bytes calldata publicKey, bytes calldata signature, uint256 deadline)
+        external
+        nonReentrant
+    {
+        if (block.timestamp > deadline) revert Expired();
+        if (slhDsaPublicKey == bytes32(0)) revert NoSlhKey(); // unfreezeVault does it at once
+        if (!vaultFrozen) revert NothingPending();
+        if (pendingUnfreeze() != 0) revert AlreadyPending();
+        if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
+        bytes32 digest = requestUnfreezeDigest(deadline);
+        unfreezeRequestNonce++;
+        _verify(publicKey, digest, signature);
+        unfreezeReadyAt = block.timestamp + _wait();
+        unfreezeEpoch = keyEpoch;
+        emit UnfreezeRequested(unfreezeReadyAt);
+    }
+
+    /// @notice When the pending request can be executed; zero if none. A change of owner key drops it.
+    function pendingUnfreeze() public view returns (uint256) {
+        return unfreezeEpoch == keyEpoch ? unfreezeReadyAt : 0;
+    }
+
+    /// @notice Anyone may complete a request once the waiting period has passed without a cancellation.
+    function executeUnfreeze() external nonReentrant {
+        uint256 readyAt = pendingUnfreeze();
+        if (readyAt == 0) revert NothingPending();
+        if (block.timestamp < readyAt) revert TooEarly();
+        recoveryNonce++; // an unused cold-key unfreeze signature must not lift a later freeze
+        _unfreeze(0x71);
+    }
+
+    function cancelUnfreezeDigest(uint256 deadline) public view returns (bytes32) {
+        return keccak256(abi.encode(CANCEL_UNFREEZE_DOMAIN, block.chainid, address(this), recoveryNonce, deadline));
+    }
+
+    function cancelUnfreeze(bytes calldata slhPublicKey, bytes calldata signature, uint256 deadline)
+        external
+        nonReentrant
+    {
+        if (block.timestamp > deadline) revert Expired();
+        if (pendingUnfreeze() == 0) revert NothingPending();
+        bytes32 digest = cancelUnfreezeDigest(deadline);
+        recoveryNonce++;
+        _verifySlh(slhPublicKey, digest, signature);
+        delete unfreezeReadyAt;
+        emit UnfreezeCancelled();
+    }
+
+    function _unfreeze(uint8 scheme) private {
+        delete unfreezeReadyAt;
+        vaultFrozen = false;
+        strikeCount = 0;
+        emit VaultUnfrozen(scheme);
+    }
+
+    // ---- SLH-DSA cold key ----
+
+    /// @notice Sets the cold key, once. Afterwards only `rotateSlhDsaKey` changes or removes it.
+    function setSlhDsaKey(bytes32 newKey) external onlySelf {
+        if (slhDsaPublicKey != bytes32(0)) revert ColdKeyAlreadySet();
+        if (newKey == bytes32(0)) revert BadPolicy();
+        slhDsaPublicKey = newKey;
+        emit SlhDsaKeySet(newKey);
+    }
+
+    function slhRotateKeyDigest(bytes32 newKey, uint256 deadline) public view returns (bytes32) {
+        return keccak256(
+            abi.encode(SLH_ROTATE_KEY_DOMAIN, block.chainid, address(this), recoveryNonce, newKey, deadline)
+        );
+    }
+
+    /// @notice Replaces or (with zero) removes the cold key, on the current cold key's signature.
+    function rotateSlhDsaKey(
+        bytes calldata currentSlhPublicKey,
+        bytes calldata signature,
+        bytes32 newKey,
+        uint256 deadline
+    ) external nonReentrant {
+        if (block.timestamp > deadline) revert Expired();
+        bytes32 digest = slhRotateKeyDigest(newKey, deadline);
+        recoveryNonce++;
+        _verifySlh(currentSlhPublicKey, digest, signature);
+        slhDsaPublicKey = newKey;
+        delete unfreezeReadyAt;
+        emit SlhDsaKeySet(newKey);
+    }
+
+    function slhRecoverDigest(bytes32 newOwnerKeyHash, uint256 deadline) public view returns (bytes32) {
+        return keccak256(
+            abi.encode(SLH_RECOVER_DOMAIN, block.chainid, address(this), recoveryNonce, newOwnerKeyHash, deadline)
+        );
+    }
+
+    /// @notice Replaces the owner key at once, on the cold key's signature. Works while frozen.
+    function recoverOwnerKeyWithSlh(
+        bytes calldata slhPublicKey,
+        bytes calldata signature,
+        bytes32 newOwnerKeyHash,
+        uint256 deadline
+    ) external nonReentrant {
+        if (block.timestamp > deadline) revert Expired();
+        if (newOwnerKeyHash == bytes32(0) || newOwnerKeyHash == guardianKeyHash) revert BadPolicy();
+        bytes32 digest = slhRecoverDigest(newOwnerKeyHash, deadline);
+        recoveryNonce++;
+        _verifySlh(slhPublicKey, digest, signature);
+        _replaceKey(newOwnerKeyHash);
+        emit OwnerRecoveredWithSlh(newOwnerKeyHash);
+    }
+
+    function _verifySlh(bytes calldata publicKey, bytes32 digest, bytes calldata signature) private view {
+        if (slhDsaPublicKey == bytes32(0)) revert NoSlhKey();
+        if (publicKey.length != 32 || bytes32(publicKey) != slhDsaPublicKey) revert WrongKey();
+        // Exact lengths, so no byte can move from one field into the next.
+        if (signature.length != 7856) revert BadSignature();
+        (bool ok, bytes memory result) = SLHDSA128SVERIFY.staticcall(abi.encodePacked(publicKey, digest, signature));
+        if (!ok || result.length != 32 || abi.decode(result, (uint256)) != 1) revert BadSignature();
     }
 
     /// @notice Delegates to an agent key with one allowed target. Registering it again replaces its policy.
@@ -350,9 +701,10 @@ contract PQAgentAccount {
         address to,
         uint256 amount,
         uint256 deadline
-    ) external {
+    ) external nonReentrant {
         if (block.timestamp > deadline) revert Expired();
         if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
+        if (vaultFrozen) revert VaultFrozen();
         if (token == address(this) || token.code.length == 0) revert NotAToken();
         if (to == address(0) || (!anyRecipient && !allowed[to])) revert NotAllowed();
         if (amount > tokenLimit[token]) revert OverLimit();
@@ -487,6 +839,7 @@ contract PQAgentAccount {
     /// @notice The guardian asks for a new owner key. Nothing changes until `executeRotate`.
     function requestRotate(bytes calldata guardianKey, bytes calldata signature, bytes32 newKeyHash, uint256 deadline)
         external
+        nonReentrant
     {
         if (block.timestamp > deadline) revert Expired();
         if (guardianKeyHash == bytes32(0)) revert NoGuardian();
@@ -502,7 +855,7 @@ contract PQAgentAccount {
     }
 
     /// @notice The owner refuses a requested rotation, at any time before it is executed.
-    function cancelRotate(bytes calldata publicKey, bytes calldata signature, uint256 deadline) external {
+    function cancelRotate(bytes calldata publicKey, bytes calldata signature, uint256 deadline) external nonReentrant {
         if (block.timestamp > deadline) revert Expired();
         if (pendingKeyHash == bytes32(0)) revert NothingPending();
         if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
@@ -511,10 +864,14 @@ contract PQAgentAccount {
     }
 
     /// @notice Anyone may complete a rotation once the delay has passed without a cancellation.
-    function executeRotate() external {
+    function executeRotate() external nonReentrant {
         bytes32 next = pendingKeyHash;
         if (next == bytes32(0)) revert NothingPending();
         if (block.timestamp < pendingKeyReadyAt) revert TooEarly();
+        _replaceKey(next);
+    }
+
+    function _replaceKey(bytes32 next) private {
         publicKeyHash = next;
         delete pendingKeyHash;
         delete pendingKeyReadyAt;
@@ -541,9 +898,34 @@ contract PQAgentAccount {
         _;
     }
 
+    /// @notice Removing a recipient, or cancelling a queued one, applies at once. Adding one waits for the
+    ///         delay, so a thief cannot list a new address and pay it in one step.
     function setRecipient(address recipient, bool isAllowed) external onlySelf {
-        allowed[recipient] = isAllowed;
-        emit RecipientSet(recipient, isAllowed);
+        if (!isAllowed) {
+            delete queuedRecipients[recipient];
+            allowed[recipient] = false;
+            emit RecipientSet(recipient, false);
+        } else if (!allowed[recipient]) {
+            uint256 readyAt = block.timestamp + _wait();
+            queuedRecipients[recipient] = QueuedRecipient(uint64(readyAt), keyEpoch);
+            emit RecipientQueued(recipient, readyAt);
+        }
+    }
+
+    /// @notice Anyone may complete an addition once the delay has passed.
+    function applyRecipient(address recipient) external {
+        uint256 readyAt = pendingRecipient(recipient);
+        if (readyAt == 0) revert NothingPending();
+        if (block.timestamp < readyAt) revert TooEarly();
+        delete queuedRecipients[recipient];
+        allowed[recipient] = true;
+        emit RecipientSet(recipient, true);
+    }
+
+    /// @notice When a queued recipient can be applied; zero if none. A change of owner key drops it.
+    function pendingRecipient(address recipient) public view returns (uint256) {
+        QueuedRecipient storage q = queuedRecipients[recipient];
+        return q.epoch == keyEpoch ? q.readyAt : 0;
     }
 
     /// @notice Tightening applies at once. Loosening waits for the delay, so a thief cannot lift the caps
@@ -576,6 +958,7 @@ contract PQAgentAccount {
     function rotateKey(bytes32 newPublicKeyHash) external onlySelf {
         if (newPublicKeyHash == bytes32(0) || newPublicKeyHash == guardianKeyHash) revert BadPolicy();
         _clearRotation();
+        delete pendingLimitsReadyAt; // a raise queued by the old key
         keyEpoch++; // agents and queued token limits end with the old key
         publicKeyHash = newPublicKeyHash;
         emit KeyRotated(newPublicKeyHash);

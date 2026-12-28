@@ -13,7 +13,7 @@ interface IConfidentialToken {
 /// @title PQAgentPrivateCircle
 /// @notice A shared vault whose balance and payment amounts stay encrypted (Zama FHE, ERC-7984),
 ///         and whose payments need ML-DSA-65 signatures from several members (BEP-736 precompile).
-/// @dev UNAUDITED. BSC testnet only. Private: balance and amounts. Public: members, recipients, timing.
+/// @dev UNAUDITED. Chain 97, or 56 once its precompile is live. Private: balance and amounts. Public: members, recipients, timing.
 ///      Payment authority is post-quantum; the "view keys" that may decrypt are ordinary ECDSA addresses.
 ///      The number of members is fixed; `threshold` members can replace a key.
 contract PQAgentPrivateCircle {
@@ -58,14 +58,20 @@ contract PQAgentPrivateCircle {
     error BadSignature();
     error AlreadySent();
     error AlreadyPrepared();
+    error BadRecipient();
 
     constructor(bytes32[] memory keyHashes, address[] memory viewKeys, uint256 threshold_, address token_) {
-        if (block.chainid != 97) revert UnsupportedChain();
+        // Elsewhere 0x71 is missing or is something else (ArbWasm on Arbitrum chains), which would lock funds.
+        // On 56 it exists only after the Hooke fork: an active precompile answers empty input with 32 bytes.
+        if (block.chainid != 97 && block.chainid != 56) revert UnsupportedChain();
+        (bool live, bytes memory answer) = MLDSA65VERIFY.staticcall("");
+        if (!live || answer.length != 32) revert UnsupportedChain();
         if (
             keyHashes.length < 2 || keyHashes.length > 5 || viewKeys.length != keyHashes.length
-                || threshold_ < 2 || threshold_ > keyHashes.length
+                || threshold_ < 2 || threshold_ > keyHashes.length || token_ == address(0)
         ) revert BadMembers();
         for (uint256 i = 0; i < keyHashes.length; i++) {
+            if (keyHashes[i] == bytes32(0) || viewKeys[i] == address(0)) revert BadMembers();
             for (uint256 j = 0; j < i; j++) {
                 if (keyHashes[i] == keyHashes[j]) revert BadMembers();
             }
@@ -110,6 +116,7 @@ contract PQAgentPrivateCircle {
         bytes calldata signature
     ) external returns (uint256 id) {
         if (member >= keys.length || keccak256(publicKey) != keys[member]) revert BadMember();
+        if (to == address(0)) revert BadRecipient();
         bytes32 digest = prepareDigest(to, externalEuint64.unwrap(encryptedAmount));
         if (prepared[digest]) revert AlreadyPrepared();
         prepared[digest] = true;
@@ -170,6 +177,7 @@ contract PQAgentPrivateCircle {
         if (block.timestamp > deadline) revert Expired();
         if (approvals.length < threshold) revert NotEnoughApprovals();
         if (member >= keys.length) revert BadMember();
+        if (newKeyHash == bytes32(0) || newViewer == address(0)) revert BadMembers();
         for (uint256 i = 0; i < keys.length; i++) {
             if (keys[i] == newKeyHash) revert BadMembers();
         }

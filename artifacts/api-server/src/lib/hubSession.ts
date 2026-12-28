@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { and, eq, gt } from "drizzle-orm";
 import { db, hubAccountsTable, hubSessionsTable } from "@workspace/db";
-import { allowedHosts } from "./security";
+import { allowedHosts, isAllowedOrigin } from "./security";
 
 export { allowedHosts };
 
@@ -14,13 +14,8 @@ const cookieOptions = { httpOnly: true, secure: true, sameSite: "none", partitio
 /** Cross-site requests must never change anything, because the cookie is SameSite=None. */
 export function requireSameOrigin(req: Request, res: Response, next: NextFunction): void {
   if (req.method === "GET" || req.method === "HEAD") return next();
-  let host = "";
-  try {
-    host = new URL(req.get("origin") ?? "").host;
-  } catch {
-    /* missing or malformed origin */
-  }
-  if (!allowedHosts().includes(host)) {
+  // In production only https origins of this deployment pass.
+  if (!isAllowedOrigin(req.get("origin") ?? "")) {
     res.status(403).json({ error: "bad_origin" });
     return;
   }
@@ -31,7 +26,7 @@ const hash = (token: string) => createHash("sha256").update(token).digest("hex")
 
 /** Wallet addresses listed in ADMIN_ADDRESSES (comma separated) may remove any project. */
 export const isAdmin = (address: string) =>
-  (process.env.ADMIN_ADDRESSES ?? "").split(",").map((a) => a.trim()).includes(address);
+  (process.env.ADMIN_ADDRESSES ?? "").split(",").map((a) => a.trim().toLowerCase()).includes(address.toLowerCase());
 
 export async function currentAccount(req: Request) {
   const token: unknown = req.cookies?.[COOKIE];

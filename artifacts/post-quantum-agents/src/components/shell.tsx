@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Menu, ShieldCheck, X } from 'lucide-react';
+import { Flame, Menu, ShieldCheck, X } from 'lucide-react';
+import { WalletButton } from '@/components/wallet-button';
 import type { Lang, Readiness } from '@/lib/pqa/index';
 import { useLang } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -75,7 +76,7 @@ function LanguageToggle() {
           onClick={() => setLang(o.id)}
           data-testid={`button-lang-${o.id}`}
           className={cn(
-            'h-10 w-11 text-sm font-bold transition-colors',
+            'h-10 w-9 text-sm font-bold transition-colors sm:w-11',
             lang === o.id ? 'bg-ink text-paper' : 'hover:bg-ink/10',
           )}
         >
@@ -160,6 +161,9 @@ function Token() {
         </a>
       </p>
       <AddressList items={[PQA_TOKEN]} />
+      <Link href="/burns" className="mt-4 inline-flex min-h-11 items-center gap-2 border-2 border-paper px-4 py-2 text-sm font-bold transition-colors hover:bg-paper hover:text-ink" data-testid="link-footer-burns">
+        <Flame className="size-4" aria-hidden="true" />{t('Live Buyback & Burn Tracker', 'Canlı Geri Alım ve Yakım Takibi')} →
+      </Link>
     </section>
   );
 }
@@ -193,6 +197,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const links = [
     { href: '/wallet', label: t('PQ Safe Wallet', 'PQ Güvenli Cüzdan') },
     { href: '/mua', label: 'Mua' },
+    { href: '/launchpad', label: 'Launchpad', also: '/presale' },
+    { href: '/sdk', label: 'SDK' },
     { href: '/agent', label: t('Agent Studio', 'Ajan Stüdyosu') },
     { href: '/lab', label: t('Agent lab', 'Ajan laboratuvarı') },
     { href: '/check', label: t('Risk scanner', 'Risk tarayıcı') },
@@ -200,9 +206,10 @@ export function Shell({ children }: { children: ReactNode }) {
     { href: '/how', label: t('How it works', 'Nasıl çalışır') },
     { href: '/hub', label: 'Hub' },
     { href: '/verify', label: t('Verify', 'Doğrula') },
+    { href: '/profile', label: t('Profile', 'Profil') },
   ];
 
-  const isCurrent = (href: string) => location === href || location.startsWith(`${href}/`);
+  const isCurrent = (href: string, also?: string) => location === href || location === also || location.startsWith(`${href}/`);
 
   return (
     <div className="flex min-h-[100dvh] flex-col">
@@ -211,21 +218,22 @@ export function Shell({ children }: { children: ReactNode }) {
       </a>
 
       <header className="sticky top-0 z-40 border-b-2 border-ink bg-rose">
-        <div className="wrap flex h-[4.5rem] items-center gap-4">
+        <div className="wrap flex h-[4.5rem] items-center gap-2 sm:gap-4">
           <Link href="/" className="display flex shrink-0 items-center gap-2 text-[0.95rem] sm:gap-3 sm:text-lg" data-testid="link-home">
             <Mark className="size-8 sm:size-9" />
-            <span className="leading-none">
+            <span className="sr-only leading-none sm:not-sr-only">
               Post-Quantum
               <br />
               Agents
             </span>
           </Link>
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
-            <Link href="/wallet" aria-current={isCurrent('/wallet') ? 'page' : undefined} className="inline-flex h-11 items-center gap-2 whitespace-nowrap border-2 border-ink bg-ink px-3 text-sm font-bold text-paper" data-testid="link-header-wallet">
-              <ShieldCheck className="size-4" aria-hidden="true" /><span className="sr-only sm:not-sr-only">{t('PQ Safe Wallet', 'PQ Güvenli Cüzdan')}</span>
+            <Link href="/wallet" aria-current={isCurrent('/wallet') ? 'page' : undefined} className="hidden h-11 items-center gap-2 whitespace-nowrap border-2 border-ink px-3 text-sm font-bold xl:inline-flex" data-testid="link-header-wallet">
+              <ShieldCheck className="size-4" aria-hidden="true" />{t('PQ Safe Wallet', 'PQ Güvenli Cüzdan')}
             </Link>
-            <RepoLink testId="link-header-github" className="hidden md:inline-flex" />
-            <Credit testId="link-header-developer" className="hidden text-sm xl:inline" />
+            <WalletButton />
+            <RepoLink testId="link-header-github" className="hidden lg:inline-flex" />
+            <Credit testId="link-header-developer" className="hidden text-sm 2xl:inline" />
             <LanguageToggle />
             <button
               type="button"
@@ -246,7 +254,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <Link
                 key={l.href}
                 href={l.href}
-                aria-current={isCurrent(l.href) ? 'page' : undefined}
+                aria-current={isCurrent(l.href, l.also) ? 'page' : undefined}
                 className={cn('whitespace-nowrap px-2.5 py-1.5 font-semibold transition-colors', isCurrent(l.href) ? 'bg-ink text-paper' : 'hover:bg-ink/10')}
                 data-testid={`link-nav-${l.href.slice(1)}`}
               >
@@ -262,7 +270,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 key={l.href}
                 href={l.href}
                 onClick={() => setOpen(false)}
-                aria-current={isCurrent(l.href) ? 'page' : undefined}
+                aria-current={isCurrent(l.href, l.also) ? 'page' : undefined}
                 className={cn('display block border-b-2 border-ink/25 py-4 text-3xl', isCurrent(l.href) && 'text-ink/60')}
                 data-testid={`link-mobile-${l.href.slice(1)}`}
               >
@@ -285,8 +293,8 @@ export function Shell({ children }: { children: ReactNode }) {
             <p className="display text-3xl sm:text-4xl">Post-Quantum Agents</p>
             <p className="mt-5 max-w-[46ch] leading-relaxed text-paper/80">
               {t(
-                'Open source. The agent lab is a simulation. PQ Safe Wallet, My agent and Mua vaults send real transactions, on BSC testnet only, to contracts that have not been audited. The Hub stores the real files people publish there. Not affiliated with BNB Chain.',
-                'Açık kaynaklıdır. Ajan laboratuvarı bir simülasyondur. PQ Güvenli Cüzdan, Ajanım ve Mua kasaları yalnızca BSC testnetinde, denetlenmemiş sözleşmelere gerçek işlem gönderir. Hub, yayımlanan gerçek dosyaları saklar. BNB Chain ile bağlantılı değildir.',
+                'Open source. The agent lab is a simulation. PQ Safe Wallet, My agent, Mua vaults, the Quantum Launchpad and Pre-Sale send real transactions, on BSC testnet only, to contracts that have not been audited. The Hub stores the real files people publish there. Not affiliated with BNB Chain.',
+                'Açık kaynaklıdır. Ajan laboratuvarı bir simülasyondur. PQ Güvenli Cüzdan, Ajanım, Mua kasaları, Kuantum Launchpad ve Ön Satış yalnızca BSC testnetinde, denetlenmemiş sözleşmelere gerçek işlem gönderir. Hub, yayımlanan gerçek dosyaları saklar. BNB Chain ile bağlantılı değildir.',
               )}
             </p>
           </div>

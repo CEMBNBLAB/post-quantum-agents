@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { RelayActionInputAction } from './relayActionInputAction';
+import type { RelayActionInputScheme } from './relayActionInputScheme';
 
 export interface RelayActionInput {
   /** @pattern ^0x[0-9a-fA-F]{40}$ */
@@ -13,8 +14,13 @@ export interface RelayActionInput {
   action: RelayActionInputAction;
   /** @maxLength 2700 */
   publicKey: string;
-  /** @maxLength 4500 */
+  /**
+     * base64; 10,476 characters only for an SLH-DSA unfreeze
+     * @maxLength 10480
+     */
   signature: string;
+  /** unfreeze only: 0x71 or 0x72 */
+  scheme?: RelayActionInputScheme;
   /**
      * @minimum 0
      * @maximum 2147483647

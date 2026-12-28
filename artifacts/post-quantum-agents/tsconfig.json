@@ -16,6 +16,7 @@
   },
   "references": [
     { "path": "../../lib/hub-protocol" },
+    { "path": "../../lib/sdk" },
     {
       "path": "../../lib/api-client-react"
     }

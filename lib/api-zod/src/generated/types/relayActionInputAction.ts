@@ -14,4 +14,6 @@ export const RelayActionInputAction = {
   token: 'token',
   cancelRotate: 'cancelRotate',
   agent: 'agent',
+  unfreeze: 'unfreeze',
+  requestUnfreeze: 'requestUnfreeze',
 } as const;

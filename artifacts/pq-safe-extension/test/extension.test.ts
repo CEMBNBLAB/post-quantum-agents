@@ -64,3 +64,16 @@ test('the download matches its checksum, the app and the server', () => {
   const id = [...createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex').slice(0, 32)].map((h) => String.fromCharCode(97 + parseInt(h, 16))).join('');
   assert.ok(read('../../api-server/src/lib/security.ts').toString().includes(`chrome-extension://${id}`));
 });
+
+test('pages reach the wallet only from the top frame of https or localhost', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
+  for (const script of manifest.content_scripts) {
+    assert.deepEqual(script.matches, ['http://localhost/*', 'https://*/*']);
+    assert.ok(!script.all_frames);
+  }
+  const source = (name: string) => readFileSync(new URL(`../src/${name}.ts`, import.meta.url), 'utf8');
+  assert.match(source('content'), /window !== window\.top/);
+  assert.match(source('background'), /sender\.frameId !== 0/);
+  assert.match(source('background'), /session\.setAccessLevel[^\n]*TRUSTED_CONTEXTS/);
+  assert.match(source('background'), /alarms\.onAlarm/);
+});

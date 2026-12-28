@@ -7,7 +7,7 @@ import type { Signer } from 'ethers';
 export type RelayMode = 'relayer' | 'wallet';
 
 type Signed = { publicKey: Uint8Array; signature: Uint8Array; deadline: number };
-type Fields = Pick<RelayActionInput, 'account' | 'action' | 'target' | 'value' | 'data' | 'token' | 'to' | 'amount'>;
+type Fields = Pick<RelayActionInput, 'account' | 'action' | 'target' | 'value' | 'data' | 'token' | 'to' | 'amount' | 'scheme'>;
 
 /** Sends through the relayer, or through the browser wallet if chosen or if no relayer key is set. */
 export async function submit(mode: RelayMode, fields: Fields, signed: Signed, self: (signer: Signer) => Promise<string>): Promise<string> {

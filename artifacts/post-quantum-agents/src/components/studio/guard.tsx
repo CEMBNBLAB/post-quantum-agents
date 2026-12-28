@@ -7,7 +7,7 @@ import { reader, retryStale, type Studio } from '@/components/studio/shared';
 import { useLang } from '@/lib/i18n';
 import { TESTNET, confirm } from '@/lib/onchain/account';
 import { testnetSigner } from '@/lib/onchain/signer';
-import { agentKeyHash, readSession, relayAgentPayment, signAgentPayment, type Session, type SessionAgent } from '@/lib/onchain/session';
+import { agentKeyHash, paymentViolation, readSession, relayAgentPayment, signAgentPayment, simulatePayment, type Session, type SessionAgent } from '@/lib/onchain/session';
 import { EVM_NETWORKS, httpRpc } from '@/lib/pqa/exposure';
 import { submit } from '@/lib/safe-relay';
 import { bnb, short, useExplain } from '@/lib/safe-ui';
@@ -76,15 +76,25 @@ export function GuardPanel({ studio, agent, session, reload, onSeen }: { studio:
     setResult(null);
     const keyHash = agentKeyHash(agent.seed);
     try {
+      let refused: string | null = null;
+      let value = 0n;
       const hash = await retryStale(async () => {
         const fresh = await readSession(reader, account, keyHash);
         const block = await reader.getBlock('latest');
-        const value = [fresh.perTx, studio.state.limit].reduce((a, b) => (a < b ? a : b));
+        value = [fresh.perTx, studio.state.limit].reduce((a, b) => (a < b ? a : b));
         const signed = signAgentPayment(account, agent.seed, fresh.nonce, block!.timestamp, agent.targets[0], value);
-        return submit(mode, { account, action: 'agent', target: agent.targets[0], value: value.toString() }, signed, (s) => relayAgentPayment(s, account, signed));
+        // Asked first, so that testing the move cannot earn a strike by accident.
+        refused = await simulatePayment(reader, account, signed, studio.state.version);
+        if (refused) return null;
+        return submit(mode, { account, action: 'agent', target: agent.targets[0], value: value.toString() }, signed, (s) => relayAgentPayment(s, account, signed, studio.state.version));
       });
-      await confirm(reader, hash);
-      setResult({ hash });
+      if (!hash) {
+        setResult({ error: t(`The contract would refuse it (${refused}). Nothing was sent.`, `Sözleşme reddederdi (${refused}). Hiçbir şey gönderilmedi.`) });
+      } else {
+        await confirm(reader, hash);
+        const violation = await paymentViolation(reader, account, hash, keyHash, { target: agent.targets[0], value });
+        setResult(violation ? { error: t(`Not paid: recorded as a strike (${violation}).`, `Ödenmedi: ihlal olarak kaydedildi (${violation}).`) } : { hash });
+      }
     } catch (e) {
       setResult({ error: explain(e) });
     }

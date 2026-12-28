@@ -25,13 +25,17 @@ Developed by [@CemBNB](https://x.com/CemBNB). [Türkçe](README.tr.md)
 
 ## Autonomous agents: session keys, Agent Studio and registry
 
-`PQAgentAccount` v4 lets the wallet owner delegate to further ML-DSA-65 keys:
+`PQAgentAccount` (v4 and later) lets the wallet owner delegate to further ML-DSA-65 keys:
 
 - `addSessionAgent` / `addSessionAgentList` (up to 10 targets): per-payment limit, 24 hour cap, expiry. Signed by the owner.
 - `executeAsAgent`: the agent's payment. BNB only and no calldata, so it cannot touch tokens or call functions. The wallet's own limits apply too.
 - `revokeSessionAgent`: the kill switch. Once mined, nothing the agent signed or signs is accepted. Changing the owner key also ends every agent.
 
 Wallets deployed earlier are still recognised but cannot have agents. [Agent Studio](https://pqagents.fun/agent) has a treasury/payout template and a guard template (watches a classical address while the page is open and prepares a sweep that the address's own wallet signs). A bot uses an encrypted `.pqa-agent.json` with [`pqa-agent.mjs`](artifacts/post-quantum-agents/public/pqa-agent.mjs). [The registry](https://pqagents.fun/hub) lists wallets and agents whose owners signed them in; the browser checks code and policy on chain.
+
+Since v5, adding an allowed recipient waits for the wallet's timelock (`applyRecipient` completes it); removing one and revoking an agent are immediate. Wallets already deployed keep their old rules, as do existing vaults: contracts cannot be upgraded.
+
+The vault and wallet constructors accept chain 97, and chain 56 only if its `0x71` precompile answers. The web client still targets testnet only. The relayer uses testnet unless `BSC_CHAIN_ID=56` (RPC: `BSC_MAINNET_RPC`); its daily counts are kept in a temporary file, so they survive a process restart but not a new machine.
 
 ## Browser extension
 
@@ -40,6 +44,55 @@ Wallets deployed earlier are still recognised but cannot have agents. [Agent Stu
 - The same encrypted vault and `.pqa-wallet.json` backup as the website; it locks after 15 minutes without use.
 - EIP-6963 (`fun.pqagents.wallet`) and `window.pqSafe`. It sends tBNB and BEP-20 transfers only; `personal_sign`, typed data, approvals and contract calls are refused. A relayed transaction's `from` is the relayer, not the wallet.
 - Payments go through the gasless relayer, or are paid by a small classical gas account that also deploys the wallet.
+
+## Quantum Launchpad (bonding curve)
+
+`/launchpad`. [`PQBondingCurve`](contracts/bnb/PQBondingCurve.sol) launches fixed 1 billion supply tokens on a constant-product curve with virtual reserves; 800 million are sold on the curve. **BSC testnet, unaudited**: [deployed contract](https://testnet.bscscan.com/address/0x1d5412682256F332c3Ed843693b1bB1EDAB113f7). This deployment: 1.5 virtual tBNB, graduation at 3 tBNB raised.
+
+| Fee | Amount |
+|---|---|
+| Launch | 0 |
+| Curve trade (every buy and sell) | 1% to the platform, pulled with `claimFees()` |
+| Tax protocol cut (tax tokens, only while a tax is charged) | 0.3% to the platform |
+| Creator tax (tax tokens) | 0–10% buy and 0–10% sell, set by the creator |
+| Graduation | 0: the whole reserve and all unsold tokens go to PancakeSwap V2, LP burned |
+
+**Two token types.** [`PQToken`](contracts/bnb/PQToken.sol) has no tax. [`PQTaxDividendToken`](contracts/bnb/PQTaxDividendToken.sol) splits its tax between the creator, BNB dividends for holders ([`PQDividendTracker`](contracts/bnb/PQDividendTracker.sol)), burn and auto-LP. Both lock wallet-to-wallet transfers until migration.
+
+- The tax can only be lowered or renounced (`lowerTax`, `renounceTax`; no web screen for these yet).
+- On the curve the tax is taken in BNB, so the price arithmetic is the same for both types. The burn share buys back and burns on the curve; the auto-LP share joins the pool at migration.
+- After migration, buys from and sells to the pool opened at graduation are taxed in tokens, swapped on a later sell. Other pools and wallet transfers are untaxed, and the swap sets no minimum price, so it can be sandwiched.
+- Dividends and creator fees are pulled, never pushed, so a recipient that refuses BNB cannot block trades. With a holding time set, selling or sending before it has passed gives up the locked rewards.
+- Optional ML-DSA-65 creator attestation checked at `0x71`; for tax tokens it also covers the tax settings. It shows the creator holds that key, not who they are.
+- Migration mints on the pair directly, because the router's `addLiquidityETH` can be blocked for good by 1 wei sent to an empty pair.
+- PQ Safe Wallet cannot trade or claim here: its contract only sends tBNB and BEP-20 transfers. Names and descriptions are unmoderated.
+- `npm test`, `npm run deploy:curve` (`-- --smoke` runs the PancakeSwap path on testnet) in `contracts/bnb`. `FEE_RECIPIENT` sets the platform treasury at deployment.
+
+## Pre-Sale (sealed bids)
+
+`/presale`. [`PQLaunchpad`](contracts/bnb/PQLaunchpad.sol) is a sealed raise that can only settle to a Mua vault with at least 2 signatures. **BSC testnet, unaudited**; [deployed contract](https://testnet.bscscan.com/address/0x88E792a8Da3F2b795Bc6E33B131Adc06A44363BB).
+
+- Every wallet escrows the same deposit with a hash of its real bid. Amounts appear only at the reveal, after bidding closes. An ML-DSA-65 signature, checked on chain, binds the bid to its wallet and fixes where refunds go.
+- A missed soft cap refunds everyone; an oversubscribed sale fills pro rata. No owner, fee or upgrade path. `createLaunch`, `commitSealedBid`, `revealBid`, `finalizeLaunch`, `refund(launchId, bidder)` (anyone may send it; the money goes only to the recipient bound in the bid).
+- Not there yet: Zama FHE bids (this is commit-reveal), on-chain enforcement of agent release caps, token distribution, and mainnet. A per-wallet cap is not a per-person cap.
+- `/api/launchpad` lists signed, unreviewed launch proposals. A listing creates nothing on chain.
+- The treasury must run the current Mua vault code (v3); vaults created earlier cannot be used for a new sale.
+- Source check: `npm run verify:launchpad` in `contracts/bnb` (`-- --submit` with `BSCSCAN_API_KEY` publishes the source on BscScan testnet; the API needs a paid plan for chain 97, the web form does not need a key).
+
+## Developer SDK
+
+[`@qpagents/sdk`](lib/sdk) (not on npm yet) finds PQ Safe Wallet by EIP-6963, adds a wagmi connector, verifies ML-DSA-65 off chain, encodes `0x71` calldata and probes a chain for the precompile. Quickstart: the site's `/sdk` page.
+
+## BEP-736 / Hooke compatibility
+
+[BEP-736](https://github.com/bnb-chain/BEPs/blob/master/BEPs/BEP-736.md) adds two precompiles. Input is `publicKey || 32-byte message || signature` (raw, no selector or padding); output is a 32-byte `1` for valid.
+
+| Scheme | Address | Gas | Key / signature bytes |
+| --- | --- | --- | --- |
+| ML-DSA-65 | `0x71` | 9,000 | 1952 / 3309 |
+| SLH-DSA-SHA2-128s | `0x72` | 30,000 | 32 / 7856 |
+
+This project uses `0x71` only, **on BSC testnet** (Hooke since 21 December 2026). **BSC mainnet is not active and has no confirmed date** ([BNB docs](https://docs.bnbchain.org/announce/hooke-bsc/) target mid to late January 2027; the [PQC tracker](https://pqc.bnbchain.org/) says TBD). opBNB does not have these precompiles. A mainnet upgrade alone would not move these contracts there: they are unaudited, and the vault and account only deploy on chain 97.
 
 ## Mua: private shared vaults on BSC testnet
 
@@ -91,7 +144,7 @@ agent ──sign(intent)──▶ verifier ──▶ signature · chain · nonce
 | Chain | Scheme | Native verification | In this repository |
 |---|---|---|---|
 | Solana | ML-DSA-44 | Proposals only ([SIMD-0759](https://solana.com/upgrades/post-quantum-transaction-signing), [SIMD-0772](https://github.com/solana-foundation/solana-improvement-documents/pull/772)) | Off-chain signing and verification |
-| BNB Chain | ML-DSA-65 | BSC testnet, precompile `0x71` ([BEP-736](https://github.com/bnb-chain/BEPs/blob/master/BEPs/BEP-736.md)); mainnet targeted for January 2027 | Off-chain demo, Solidity account and vault contracts |
+| BNB Chain | ML-DSA-65 | BSC testnet, precompile `0x71` ([BEP-736](https://github.com/bnb-chain/BEPs/blob/master/BEPs/BEP-736.md)); mainnet not active, date not confirmed | Off-chain demo, Solidity account and vault contracts |
 | Robinhood Chain | ML-DSA-65 | None; [Arbitrum roadmap](https://blog.arbitrum.io/post-quantum-roadmap-2027) targets 2027 | Off-chain signing and verification |
 
 ## Run it

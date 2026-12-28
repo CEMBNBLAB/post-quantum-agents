@@ -33,6 +33,9 @@ export function useExplain() {
       return t('The gasless relayer could not send it. Switch to Self-Relay, or try again.', 'Gazsız aktarıcı gönderemedi. Kendin Aktar’a geç ya da yeniden dene.');
     }
     const name = contractError(e);
+    if (name === 'VaultFrozen') return t('The vault is frozen by its circuit breaker, so it pays nothing. Unfreeze it first.', 'Kasa devre kesici tarafından donduruldu, ödeme yapmaz. Önce dondurmayı kaldır.');
+    if (name === 'ColdKeyRequired') return t('This needs a signature from the SLH-DSA cold key. Your owner key can only tighten the breaker or request an unfreeze.', 'Bunun için SLH-DSA soğuk anahtarının imzası gerekir. Sahip anahtarın yalnızca devre kesiciyi sıkılaştırabilir ya da dondurmayı kaldırma talebi açabilir.');
+    if (name === 'ColdKeyAlreadySet') return t('A cold key is already set. Only that key can replace or remove it.', 'Soğuk anahtar zaten ayarlı. Onu yalnızca o anahtar değiştirebilir ya da kaldırabilir.');
     if (name === 'OverLimit') return t('Over the per-payment limit. The contract rejects it.', 'İşlem başı limitin üstünde. Sözleşme reddediyor.');
     if (name === 'OverPeriodLimit') return t('This would pass the 24 hour cap. The contract rejects it.', '24 saatlik tavan aşılır. Sözleşme reddediyor.');
     if (name) return t(`The contract rejected it (${name}).`, `Sözleşme reddetti (${name}).`);

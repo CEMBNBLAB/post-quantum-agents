@@ -8,7 +8,11 @@
     "deploy:testnet": "node deploy-testnet.mjs",
     "export": "node export-contract.mjs",
     "verify:circle": "node verify-circle.mjs",
-    "verify:private": "node verify-private.mjs"
+    "verify:private": "node verify-private.mjs",
+    "verify:launchpad": "node verify-launchpad.mjs",
+    "deploy:launchpad": "node deploy-launchpad.mjs",
+    "deploy:curve": "node deploy-bonding-curve.mjs",
+    "deploy:stock-curve": "node deploy-stock-curve.mjs"
   },
   "dependencies": {
     "@fhevm/solidity": "^0.14.9",

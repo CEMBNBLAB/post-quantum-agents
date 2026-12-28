@@ -15,6 +15,8 @@ const waiting = new Map<string, Waiting>();
 
 // Content scripts may not read the vault.
 void chrome.storage.local.setAccessLevel?.({ accessLevel: chrome.storage.AccessLevel.TRUSTED_CONTEXTS });
+// The unlocked session key lives here.
+void chrome.storage.session.setAccessLevel?.({ accessLevel: chrome.storage.AccessLevel.TRUSTED_CONTEXTS });
 
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === LOCK_ALARM) void secrets(); });
 
@@ -85,7 +87,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     else reply(true); // keep-alive
     return false;
   }
-  if (message.type !== 'rpc' || typeof message.method !== 'string' || !sender.url) return false;
+  if (message.type !== 'rpc' || typeof message.method !== 'string' || !sender.url || sender.frameId !== 0) return false;
   // The origin comes from the browser, never from the page.
   const origin = new URL(sender.url).origin;
   handle(origin, message.method, message.params).then(

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PQ Safe Wallet",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Post-quantum (ML-DSA-65) wallet for BSC Testnet. Unaudited, testnet only.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAo/Ucy2usHKJyAQTAbbz+GxTBSWuINVHnCf999qrZglcwq3knaMcSVnNrPdJ2CyfDs5gZEkgsHB7MPKAStiJYehevy/CGHZmLH2hzuMa3Wdj4pS3S2MnvryxbC5hfabFMFBIrDiinT7x4BLCQtN05vx2VUiNjKkp6baub00zveh1GRc5Z6uTad7cgY74E5yw/F114zCGx5rWbY7G31nupHvQVON0aQKa6pfw0vXg0mVTbBSSBn6OiY+TK/8WCKRFZ70aOfRvtQCvbPPLr7lnt0Bn1K2O4L3GnuGyIXHVRck/4M5qHSJfxiIDGpBlPdQvX85Swy8c/vjrLdF3moEIfZQIDAQAB",
   "minimum_chrome_version": "116",
@@ -33,7 +33,7 @@
   "content_scripts": [
     {
       "matches": [
-        "http://*/*",
+        "http://localhost/*",
         "https://*/*"
       ],
       "js": [
@@ -43,7 +43,7 @@
     },
     {
       "matches": [
-        "http://*/*",
+        "http://localhost/*",
         "https://*/*"
       ],
       "js": [

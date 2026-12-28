@@ -4,6 +4,10 @@ import hubRouter from "./hub";
 import muaRouter from "./mua";
 import relayRouter from "./relay";
 import registryRouter from "./registry";
+import launchpadRouter from "./launchpad";
+import walletRegistryRouter from "./walletRegistry";
+import quotePairsRouter from "./quotePairs";
+import burnsRouter from "./burns";
 
 const router: IRouter = Router();
 
@@ -12,5 +16,9 @@ router.use(hubRouter);
 router.use(muaRouter);
 router.use(relayRouter);
 router.use(registryRouter);
+router.use(launchpadRouter);
+router.use(walletRegistryRouter);
+router.use(quotePairsRouter);
+router.use(burnsRouter);
 
 export default router;

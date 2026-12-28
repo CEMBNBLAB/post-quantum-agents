@@ -350,6 +350,59 @@ export interface RegistryEntry {
   createdAt: string;
 }
 
+export type LaunchManifestNetwork = typeof LaunchManifestNetwork[keyof typeof LaunchManifestNetwork];
+
+
+export const LaunchManifestNetwork = {
+  testnet: 'testnet',
+  mainnet: 'mainnet',
+} as const;
+
+export interface LaunchManifest {
+  /** @maxLength 40 */
+  name: string;
+  /** @maxLength 10 */
+  symbol: string;
+  network: LaunchManifestNetwork;
+  /** @maxLength 42 */
+  treasury: string;
+  threshold: number;
+  members: number;
+  /** @maxLength 27 */
+  softCapWei: string;
+  /** @maxLength 27 */
+  hardCapWei: string;
+  /** @maxLength 27 */
+  maxPerWalletWei: string;
+  startTime: number;
+  endTime: number;
+  /** @maxLength 27 */
+  agentCapWei: string;
+  issuedAt: number;
+}
+
+export interface ProposeLaunchInput {
+  manifest: LaunchManifest;
+  /** @maxLength 3000 */
+  publicKey: string;
+  /** @maxLength 5000 */
+  signature: string;
+}
+
+export interface ProposeLaunchResult {
+  id: number;
+  launchId: string;
+}
+
+export interface LaunchProposal {
+  id: number;
+  launchId: string;
+  manifest: LaunchManifest;
+  publicKey: string;
+  signature: string;
+  createdAt: string;
+}
+
 export type RelayActionInputAction = typeof RelayActionInputAction[keyof typeof RelayActionInputAction];
 
 
@@ -358,6 +411,19 @@ export const RelayActionInputAction = {
   token: 'token',
   cancelRotate: 'cancelRotate',
   agent: 'agent',
+  unfreeze: 'unfreeze',
+  requestUnfreeze: 'requestUnfreeze',
+} as const;
+
+/**
+ * unfreeze only: 0x71 or 0x72
+ */
+export type RelayActionInputScheme = typeof RelayActionInputScheme[keyof typeof RelayActionInputScheme];
+
+
+export const RelayActionInputScheme = {
+  NUMBER_113: 113,
+  NUMBER_114: 114,
 } as const;
 
 export interface RelayActionInput {
@@ -366,8 +432,13 @@ export interface RelayActionInput {
   action: RelayActionInputAction;
   /** @maxLength 2700 */
   publicKey: string;
-  /** @maxLength 4500 */
+  /**
+     * base64; 10,476 characters only for an SLH-DSA unfreeze
+     * @maxLength 10480
+     */
   signature: string;
+  /** unfreeze only: 0x71 or 0x72 */
+  scheme?: RelayActionInputScheme;
   /**
      * @minimum 0
      * @maximum 2147483647
@@ -393,5 +464,11 @@ export interface RelayResult {
   address?: string;
   txHash?: string;
   explorerUrl?: string;
+  /** The policy breach the sent agent payment will be recorded as; nothing is paid */
+  violation?: string;
+  /** The relayer's tBNB */
+  balanceWei?: string;
+  /** True below 0.005 tBNB */
+  low?: boolean;
 }
 

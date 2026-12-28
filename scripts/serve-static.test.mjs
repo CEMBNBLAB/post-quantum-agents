@@ -38,3 +38,9 @@ test('audio can be read in parts', async () => {
   assert.equal(res.status, 206);
   assert.equal(await res.text(), '234');
 });
+
+test('connections are limited to named hosts', () => {
+  const connect = SECURITY_HEADERS['Content-Security-Policy'].split('; ').find((d) => d.startsWith('connect-src ')).split(' ').slice(1);
+  for (const broad of ['https:', 'wss:', '*']) assert.ok(!connect.includes(broad), broad);
+  for (const needed of ["'self'", 'https://pqagents.fun', 'https://bsc-testnet-rpc.publicnode.com', 'https://bsc-dataseed.bnbchain.org']) assert.ok(connect.includes(needed), needed);
+});

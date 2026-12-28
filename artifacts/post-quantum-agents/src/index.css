@@ -479,6 +479,7 @@
   }
   .field:hover { border-color: hsl(338 62% 12%); }
   .field[aria-invalid='true'] { border-color: hsl(9 78% 45%); }
+  .selvedge { background: repeating-linear-gradient(135deg, #cc3419 0 8px, #320c1a 8px 11px, #0d6361 11px 19px, #320c1a 19px 22px); }
   .subgrid-col { display: grid; align-content: start; }
   @media (min-width: 1024px) {
     .subgrid-col { grid-row: span 6; grid-template-rows: subgrid; }

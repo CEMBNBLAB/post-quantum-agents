@@ -45,6 +45,34 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/RelayResult"}
+  /launchpad:
+    get:
+      operationId: listLaunches
+      tags: [launchpad]
+      summary: Listed launch proposals, newest first
+      responses:
+        "200":
+          description: Proposals
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/LaunchProposal"}
+    post:
+      operationId: proposeLaunch
+      tags: [launchpad]
+      summary: List an ML-DSA-65 signed launch proposal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProposeLaunchInput"}
+      responses:
+        "200":
+          description: Listed
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProposeLaunchResult"}
   /registry:
     get:
       operationId: listRegistry
@@ -583,14 +611,55 @@ components:
         publicKey: {type: string}
         signature: {type: string}
         createdAt: {type: string}
+    LaunchManifest:
+      type: object
+      required: [name, symbol, network, treasury, threshold, members, softCapWei, hardCapWei, maxPerWalletWei, startTime, endTime, agentCapWei, issuedAt]
+      properties:
+        name: {type: string, maxLength: 40}
+        symbol: {type: string, maxLength: 10}
+        network: {type: string, enum: [testnet, mainnet]}
+        treasury: {type: string, maxLength: 42}
+        threshold: {type: integer}
+        members: {type: integer}
+        softCapWei: {type: string, maxLength: 27}
+        hardCapWei: {type: string, maxLength: 27}
+        maxPerWalletWei: {type: string, maxLength: 27}
+        startTime: {type: integer}
+        endTime: {type: integer}
+        agentCapWei: {type: string, maxLength: 27}
+        issuedAt: {type: integer}
+    ProposeLaunchInput:
+      type: object
+      required: [manifest, publicKey, signature]
+      properties:
+        manifest: {$ref: "#/components/schemas/LaunchManifest"}
+        publicKey: {type: string, maxLength: 3000}
+        signature: {type: string, maxLength: 5000}
+    ProposeLaunchResult:
+      type: object
+      required: [id, launchId]
+      properties:
+        id: {type: integer}
+        launchId: {type: string}
+    LaunchProposal:
+      type: object
+      required: [id, launchId, manifest, publicKey, signature, createdAt]
+      properties:
+        id: {type: integer}
+        launchId: {type: string}
+        manifest: {$ref: "#/components/schemas/LaunchManifest"}
+        publicKey: {type: string}
+        signature: {type: string}
+        createdAt: {type: string}
     RelayActionInput:
       type: object
       required: [account, action, publicKey, signature, deadline]
       properties:
         account: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
-        action: {type: string, enum: [execute, token, cancelRotate, agent]}
+        action: {type: string, enum: [execute, token, cancelRotate, agent, unfreeze, requestUnfreeze]}
         publicKey: {type: string, maxLength: 2700}
-        signature: {type: string, maxLength: 4500}
+        signature: {type: string, maxLength: 10480, description: "base64; 10,476 characters only for an SLH-DSA unfreeze"}
+        scheme: {type: integer, enum: [113, 114], description: "unfreeze only: 0x71 or 0x72"}
         deadline: {type: integer, minimum: 0, maximum: 2147483647}
         target: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
         value: {type: string, maxLength: 78}
@@ -607,3 +676,6 @@ components:
         address: {type: string}
         txHash: {type: string}
         explorerUrl: {type: string}
+        violation: {type: string, description: The policy breach the sent agent payment will be recorded as; nothing is paid}
+        balanceWei: {type: string, description: The relayer's tBNB, cached for half a minute}
+        low: {type: boolean, description: True below 0.005 tBNB}

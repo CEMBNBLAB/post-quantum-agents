@@ -2,7 +2,7 @@
 // Digests are built here, never taken from an RPC server. No app imports, so it also runs under Node.
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { bytesToHex, hexToBytes, randomBytes } from '@noble/hashes/utils.js';
-import { AbiCoder, Contract, getBytes, id, keccak256, type Provider, type Signer } from 'ethers';
+import { AbiCoder, Contract, Interface, ZeroHash, decodeBytes32String, getBytes, id, keccak256, type Provider, type Signer } from 'ethers';
 import { ABI } from './contract.ts';
 
 export type AgentKind = 'guard' | 'treasury';
@@ -59,23 +59,49 @@ export type SignedPayment = ReturnType<typeof signAgentPayment>;
 
 const paymentArgs = (p: SignedPayment) => [p.publicKey, p.signature, p.target, p.value, p.deadline] as const;
 
+/**
+ * v6 wallets take agent payments through `executeAsAgentChecked`, which records a breach as a strike instead of
+ * reverting. Older wallets have only `executeAsAgent`. `version` comes from the wallet's bytecode (`readSafe`).
+ */
+const payMethod = (version: number) => (version >= 6 ? 'executeAsAgentChecked' : 'executeAsAgent');
+
 /** Relays an agent payment; the signer only pays the gas. */
-export async function relayAgentPayment(signer: Signer, account: string, p: SignedPayment): Promise<string> {
-  return (await new Contract(account, ABI, signer).getFunction('executeAsAgent')(...paymentArgs(p))).hash as string;
+export async function relayAgentPayment(signer: Signer, account: string, p: SignedPayment, version: number): Promise<string> {
+  return (await new Contract(account, ABI, signer).getFunction(payMethod(version))(...paymentArgs(p))).hash as string;
 }
 
-/** Asks the contract what it would do, without sending. Returns its error name, or null if it would pay. */
-export async function simulatePayment(provider: Provider, account: string, p: SignedPayment): Promise<string | null> {
+/** Asks the contract what it would do, without sending. Returns its error or violation name, or null if it would pay. */
+export async function simulatePayment(provider: Provider, account: string, p: SignedPayment, version: number): Promise<string | null> {
   const c = new Contract(account, ABI, provider);
   try {
-    await c.getFunction('executeAsAgent').staticCall(...paymentArgs(p));
-    return null;
+    const out = await c.getFunction(payMethod(version)).staticCall(...paymentArgs(p));
+    if (version < 6) return null;
+    const [executed, violation] = out as [boolean, string];
+    return executed || violation === ZeroHash ? null : decodeBytes32String(violation);
   } catch (error) {
     const data = (error as { data?: string }).data;
     const parsed = data ? c.interface.parseError(data) : null;
     if (parsed) return parsed.name;
     throw error;
   }
+}
+
+/**
+ * What a mined agent payment did. A checked payment succeeds as a transaction even when nothing is paid, so only
+ * the wallet's own event for this agent, target and amount counts. Null means paid; otherwise the violation that
+ * was recorded as a strike. Throws if the transaction did neither.
+ */
+export async function paymentViolation(provider: Provider, account: string, hash: string, keyHash: string, p: Pick<SignedPayment, 'target' | 'value'>): Promise<string | null> {
+  const receipt = await provider.getTransactionReceipt(hash);
+  const iface = new Interface(ABI);
+  for (const log of receipt?.status === 1 ? receipt.logs : []) {
+    if (log.address.toLowerCase() !== account.toLowerCase()) continue;
+    const event = iface.parseLog(log);
+    if (event?.args[0] !== keyHash) continue;
+    if (event.name === 'AgentPaid' && String(event.args[2]).toLowerCase() === p.target.toLowerCase() && event.args[3] === p.value) return null;
+    if (event.name === 'PolicyViolationRecorded') return decodeBytes32String(event.args[1] as string);
+  }
+  throw new Error('PAYMENT_NOT_FOUND');
 }
 
 export interface AgentBundle {

@@ -4,6 +4,7 @@ import { formatEther, getAddress, isAddress } from 'ethers';
 import { toBase64 } from '@workspace/hub-protocol';
 import { Block } from '@/components/mua-shared';
 import { CreateSafe } from '@/components/safe/create';
+import { RelayerBalance } from '@/components/relayer-balance';
 import { ExtensionCard } from '@/components/extension-card';
 import { QuickStart } from '@/components/quick-start';
 import { Dashboard } from '@/components/safe/dashboard';
@@ -159,6 +160,7 @@ export default function WalletPage() {
 
       <QuickStart />
       <div className="wrap max-w-[60rem] py-6">
+        <RelayerBalance className="mb-4" />
         <Block title={t('1 · Quantum Shield Check', '1 · Kuantum Kalkanı Kontrolü')}>
           <ShieldCheckCard onMigrate={() => void toWallet()} hasWallet={!!record?.address} />
         </Block>

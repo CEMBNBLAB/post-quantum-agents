@@ -12,4 +12,10 @@ export interface RelayResult {
   address?: string;
   txHash?: string;
   explorerUrl?: string;
+  /** The policy breach the sent agent payment will be recorded as; nothing is paid */
+  violation?: string;
+  /** The relayer's tBNB */
+  balanceWei?: string;
+  /** True below 0.005 tBNB */
+  low?: boolean;
 }

@@ -1,6 +1,10 @@
 // Decides whether a registration may be listed: the owner signed it, and the chain agrees.
 import { keccak256 } from "ethers";
+import type { AccountCodes } from "./relay.ts";
 import { NO_AGENT, REGISTRY_KINDS, verifyRegistration, type Registration } from "@workspace/hub-protocol/registry";
+
+/** The runtimes that have session agents, by name. */
+const WITH_AGENTS = ["v6", "v6Initial", "v5", "v4"];
 
 export interface RegistryChain {
   codeHash(account: string): Promise<string>;
@@ -10,8 +14,7 @@ export interface RegistryChain {
 /** Returns why the registration is refused, or null to accept it. */
 export async function checkRegistration(
   chain: RegistryChain,
-  /** keccak256 of each published account runtime, the one with session agents first. */
-  codeHashes: readonly string[],
+  accounts: AccountCodes,
   r: Registration,
   publicKey: Uint8Array,
   signature: Uint8Array,
@@ -24,10 +27,11 @@ export async function checkRegistration(
   if (Math.abs(now - r.issuedAt) > 600) return "stale_signature";
   if (publicKey.length !== 1952 || signature.length !== 3309 || !verifyRegistration(publicKey, signature, r)) return "bad_signature";
   const code = await chain.codeHash(r.account);
-  if (!codeHashes.includes(code)) return "not_a_pq_account";
+  const version = Object.entries(accounts).find(([, hash]) => hash === code)?.[0];
+  if (!version) return "not_a_pq_account";
   if (keccak256(publicKey) !== (await chain.read(r.account, "publicKeyHash"))) return "not_the_owner";
   if (r.agentKeyHash !== NO_AGENT) {
-    if (code !== codeHashes[0]) return "no_such_agent";
+    if (!WITH_AGENTS.includes(version)) return "no_such_agent";
     const session = (await chain.read(r.account, "agentSession", [r.agentKeyHash])) as readonly unknown[];
     if (!session[0]) return "no_such_agent";
   }

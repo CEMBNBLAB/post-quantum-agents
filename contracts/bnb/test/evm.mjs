@@ -1,8 +1,10 @@
-// A local EVM for contract tests: chain 97, a real ML-DSA-65 precompile at 0x71 and a clock the test moves.
+// A local EVM for contract tests: chain 97, real ML-DSA-65 (0x71) and SLH-DSA-SHA2-128s (0x72) precompiles
+// and a clock the test moves.
 import { createEVM } from '@ethereumjs/evm';
 import { Mainnet, createCustomCommon } from '@ethereumjs/common';
 import { Address, createAccount, createAddressFromString } from '@ethereumjs/util';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 import { ethers } from 'ethers';
 import assert from 'node:assert/strict';
 
@@ -18,9 +20,15 @@ const mldsa = (opts) => {
   return { executionGasUsed: 100_000n, returnValue: ethers.getBytes(ethers.toBeHex(valid ? 1 : 0, 32)) };
 };
 
-export async function chain() {
-  const common = createCustomCommon({ chainId: 97 }, Mainnet, { hardfork: 'cancun' });
-  const evm = await createEVM({ common, customPrecompiles: [{ address: hexAddr(addr(0x71)), function: mldsa }] });
+const slhdsa = (opts) => {
+  const data = opts.data;
+  const valid = data.length === 32 + 32 + 7856 && slh_dsa_sha2_128s.verify(data.slice(64), data.slice(32, 64), data.slice(0, 32));
+  return { executionGasUsed: 30_000n, returnValue: ethers.getBytes(ethers.toBeHex(valid ? 1 : 0, 32)) };
+};
+
+export async function chain({ chainId = 97, precompile = true } = {}) {
+  const common = createCustomCommon({ chainId }, Mainnet, { hardfork: 'cancun' });
+  const evm = await createEVM({ common, customPrecompiles: precompile ? [{ address: hexAddr(addr(0x71)), function: mldsa }, { address: hexAddr(addr(0x72)), function: slhdsa }] : [] });
   let now = 1_800_000_000n;
   let caller = addr(0xc0de);
   await evm.stateManager.putAccount(hexAddr(caller), createAccount({ balance: 10n ** 24n }));
@@ -34,10 +42,18 @@ export async function chain() {
     return { ...result.execResult, created: result.createdAddress };
   };
 
+  let peeking = Promise.resolve();
+  let logs = [];
+  let peekingNow = false;
+
   return {
+    /** The events of the last call made through a contract (not of a `peek`). */
+    get logs() { return logs; },
     get now() { return Number(now); },
     warp: (seconds) => { now += BigInt(seconds); },
     balance: async (a) => (await evm.stateManager.getAccount(hexAddr(a)))?.balance ?? 0n,
+    at: (address, abi) => contract(address, abi),
+    setStorage: (a, slot, value) => evm.stateManager.putStorage(hexAddr(a), ethers.getBytes(ethers.toBeHex(slot, 32)), ethers.getBytes(ethers.toBeHex(value, 32))),
     setCode: (a, code) => evm.stateManager.putCode(hexAddr(a), ethers.getBytes(code)),
     send: async (to, value) => assert.equal((await run(to, '0x', value)).exceptionError, undefined),
     async deploy({ abi, bytecode }, args = [], value = 0n) {
@@ -48,10 +64,10 @@ export async function chain() {
     },
   };
 
-  function contract(address, abi) {
+  function contract(address, abi, sender) {
     const iface = new ethers.Interface(abi);
     const call = async (name, args = [], value = 0n) => {
-      const out = await run(address, iface.encodeFunctionData(name, args), value);
+      const out = await run(address, iface.encodeFunctionData(name, args), value, sender ?? caller);
       if (out.exceptionError) {
         const revert = ethers.hexlify(out.returnValue);
         if (revert === '0x') throw new Error(`${name} failed: ${out.exceptionError.error}`);
@@ -59,10 +75,25 @@ export async function chain() {
         error.revert = iface.parseError(revert)?.name;
         throw error;
       }
+      if (!peekingNow) logs = (out.logs ?? []).map(([from, topics, data]) => ({ address: ethers.hexlify(from), topics: topics.map((t) => ethers.hexlify(t)), data: ethers.hexlify(data) }));
       const result = iface.decodeFunctionResult(name, out.returnValue);
       return result.length === 1 ? result[0] : result;
     };
-    return { address: ethers.getAddress(address), iface, call };
+    /** What a call would return (an eth_call): the state is put back afterwards. */
+    // One at a time: the EVM's checkpoints cannot be interleaved.
+    const peek = (name, args = []) => (peeking = peeking.catch(() => {}).then(() => isolated(name, args)));
+    const isolated = async (name, args) => {
+      await evm.journal.cleanup();
+      await evm.stateManager.checkpoint();
+      peekingNow = true;
+      try {
+        return await call(name, args);
+      } finally {
+        peekingNow = false;
+        await evm.stateManager.revert();
+      }
+    };
+    return { address: ethers.getAddress(address), iface, call, peek, from: (who) => contract(address, abi, who) };
   }
 }
 

@@ -5,7 +5,7 @@ import { Contract, JsonRpcProvider, keccak256 } from "ethers";
 import { agentRegistryTable, db } from "@workspace/db";
 import { RegisterAgentBody } from "@workspace/api-zod";
 import { fromBase64 } from "@workspace/hub-protocol";
-import { ACCOUNT_CODE_HASHES } from "../lib/account-code";
+import { ACCOUNT_CODE } from "../lib/account-code";
 import { requireSameOrigin } from "../lib/hubSession";
 import { logger } from "../lib/logger";
 import { checkRegistration, type RegistryChain } from "../lib/registry";
@@ -43,7 +43,7 @@ router.post("/registry", requireSameOrigin, async (req, res): Promise<void> => {
   const entry = { ...rest, account: rest.account.toLowerCase(), agentKeyHash: rest.agentKeyHash.toLowerCase() };
   let refused: string | null;
   try {
-    refused = await checkRegistration(chain, ACCOUNT_CODE_HASHES, entry, fromBase64(publicKey), fromBase64(signature));
+    refused = await checkRegistration(chain, ACCOUNT_CODE, entry, fromBase64(publicKey), fromBase64(signature));
   } catch (error) {
     logger.warn({ code: (error as { code?: string }).code }, "registry could not check the chain");
     res.status(502).json({ error: "chain_unavailable" });

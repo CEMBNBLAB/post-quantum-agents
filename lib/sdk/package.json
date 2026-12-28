@@ -1,0 +1,42 @@
+{
+  "name": "@qpagents/sdk",
+  "version": "0.1.0",
+  "description": "PQ Safe Wallet discovery and ML-DSA-65 verification helpers for BNB Chain. Testnet, unaudited.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": ["dist", "README.md"],
+  "exports": {
+    ".": "./src/index.ts",
+    "./wagmi": "./src/wagmi.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+      "./wagmi": { "types": "./dist/wagmi.d.ts", "default": "./dist/wagmi.js" }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "node --test test/*.test.ts",
+    "prepack": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.1",
+    "@noble/post-quantum": "0.8.1"
+  },
+  "peerDependencies": {
+    "@wagmi/core": ">=2",
+    "viem": "2.x"
+  },
+  "peerDependenciesMeta": {
+    "@wagmi/core": { "optional": true },
+    "viem": { "optional": true }
+  },
+  "devDependencies": {
+    "@wagmi/core": "^3.6.10",
+    "viem": "^2.58.15",
+    "@types/node": "catalog:"
+  }
+}

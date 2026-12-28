@@ -7,6 +7,7 @@ import { Link } from 'wouter';
 import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { Field } from '@/components/field';
 import { useGetRelayStatus } from '@workspace/api-client-react';
+import { Breaker } from '@/components/safe/breaker';
 import { Tokens } from '@/components/safe/tokens';
 import { useLang } from '@/lib/i18n';
 import { submit, type RelayMode } from '@/lib/safe-relay';
@@ -83,7 +84,7 @@ export function Dashboard({ record, state, busy, run, refresh, onForget }: {
   const relay = useGetRelayStatus();
   const sponsored = !!relay.data?.configured;
   const [choice, setChoice] = useState<RelayMode | null>(null);
-  const mode: RelayMode = sponsored ? choice ?? 'relayer' : 'wallet';
+  const mode: RelayMode = sponsored ? choice ?? (relay.data?.low ? 'wallet' : 'relayer') : 'wallet';
 
   const keyMatches = state.keyHash === hashOfKey(safeKeys(record.seed).publicKey);
   const left = state.periodLimit > state.periodSpent ? state.periodLimit - state.periodSpent : 0n;
@@ -243,6 +244,8 @@ export function Dashboard({ record, state, busy, run, refresh, onForget }: {
         onSent={(hash, to, label) => track({ hash, kind: 'token', to, label })}
         onPolicy={(data) => selfCall(data)}
         onApply={(token) => run(async () => { await track({ hash: await relaySimple(await testnetSigner(), address, 'applyTokenLimits', [token]), kind: 'policy' }); })} />
+
+      <Breaker record={record} state={state} mode={mode} busy={busy} run={run} keyMatches={keyMatches} selfCall={selfCall} onSent={(hash) => track({ hash, kind: 'policy' })} />
 
       <section>
         <h3 className="display text-2xl">{t('Recent activity', 'Son hareketler')}</h3>

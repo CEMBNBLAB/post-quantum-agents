@@ -32,14 +32,27 @@ export function isAllowedOrigin(origin: string, env: Record<string, string | und
  * A fixed window per key, held in memory: enough for one server process.
  * Returns how many seconds to wait, or 0 if the request may pass.
  */
-export function createLimiter(max: number, windowMs: number) {
+export function createLimiter(max: number, windowMs: number, capacity = 10_000) {
   const hits = new Map<string, { count: number; resetAt: number }>();
+  /** Drops the oldest tenth, sparing keys that are being refused, so filling the table lifts no block. */
+  const evict = () => {
+    let left = Math.ceil(capacity / 10);
+    for (const spareBlocked of [true, false]) {
+      for (const [k, v] of hits) {
+        if (left === 0) return;
+        if (spareBlocked && v.count > max) continue;
+        hits.delete(k);
+        left--;
+      }
+    }
+  };
   return (key: string, now = Date.now()): number => {
     let entry = hits.get(key);
     if (!entry || entry.resetAt <= now) {
-      if (hits.size >= 10_000) for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
-      // Still full of live entries: start over rather than grow without bound.
-      if (hits.size >= 10_000) hits.clear();
+      // Re-inserted below, so the Map's order stays oldest window first.
+      hits.delete(key);
+      if (hits.size >= capacity) for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
+      if (hits.size >= capacity) evict();
       entry = { count: 0, resetAt: now + windowMs };
       hits.set(key, entry);
     }
@@ -50,3 +63,28 @@ export function createLimiter(max: number, windowMs: number) {
 
 /** A payment note is either empty or sealed for the circle's members (ML-KEM-768). */
 export const isAcceptableNote = (note: string) => note === "" || note.startsWith("enc1:");
+
+/** Below this the relayer may soon be unable to pay; visitors are told to use their own wallet. */
+export const LOW_RELAYER_WEI = 5_000_000_000_000_000n; // 0.005 tBNB
+
+/**
+ * Remembers an answer for `ttlMs`, failures included, so visitors cannot make the server hammer an RPC.
+ * A failed load gives null.
+ */
+export function cached<T>(load: () => Promise<T>, ttlMs: number) {
+  let entry: { value: Promise<T | null>; until: number } | null = null;
+  return (now = Date.now()): Promise<T | null> => {
+    if (!entry || entry.until <= now) entry = { value: load().catch(() => null), until: now + ttlMs };
+    return entry.value;
+  };
+}
+
+/** The only request accepted without an Origin header: an agent payment with just its own fields. */
+export function isBotAgentRequest(body: unknown): boolean {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+  const allowed = ["account", "action", "publicKey", "signature", "deadline", "target", "value"];
+  const b = body as Record<string, unknown>;
+  return b["action"] === "agent" && Object.keys(b).every((k) => allowed.includes(k)) && allowed.every((k) => k in b)
+    && typeof b["account"] === "string" && /^0x[0-9a-fA-F]{40}$/.test(b["account"])
+    && typeof b["target"] === "string" && /^0x[0-9a-fA-F]{40}$/.test(b["target"]);
+}

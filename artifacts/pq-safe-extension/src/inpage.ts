@@ -3,6 +3,7 @@
 declare const __ICON__: string;
 
 (() => {
+  if (window !== window.top) return;
   let next = 0;
   const waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   const listeners = new Map<string, Set<(value: unknown) => void>>();

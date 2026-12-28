@@ -1,9 +1,11 @@
 // Sponsored relaying of post-quantum signed actions for PQAgentAccount wallets on BSC testnet.
-// The relayer only pays gas: the contract accepts nothing the owner's ML-DSA-65 key did not sign.
+// The relayer only pays gas: the contract accepts nothing the owner's, an agent's or the cold key did not sign.
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
-import { getBytes, isAddress, keccak256 } from "ethers";
+import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
+import { getBytes, hexlify, isAddress, keccak256 } from "ethers";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 
-export type RelayAction = "execute" | "token" | "cancelRotate" | "agent";
+export type RelayAction = "execute" | "token" | "cancelRotate" | "agent" | "unfreeze" | "requestUnfreeze";
 
 export interface RelayRequest {
   account: string;
@@ -19,6 +21,8 @@ export interface RelayRequest {
   token?: string;
   to?: string;
   amount?: string;
+  /** Unfreeze only: 0x71 (owner ML-DSA-65) or 0x72 (SLH-DSA cold key). */
+  scheme?: number;
 }
 
 /** What the relayer needs from the chain. */
@@ -27,9 +31,12 @@ export interface RelayChain {
   read(account: string, name: string, args?: unknown[]): Promise<unknown>;
   /** Returns the contract's error name (or "reverted") if the call would fail, otherwise null. */
   simulate(account: string, name: string, args: unknown[]): Promise<string | null>;
+  /** The violation `executeAsAgentChecked` would record for these arguments, or null if it would pay. */
+  violation(account: string, args: unknown[]): Promise<string | null>;
   estimateGas(account: string, name: string, args: unknown[]): Promise<bigint>;
   gasPrice(): Promise<bigint>;
-  send(account: string, name: string, args: unknown[], gasLimit: bigint): Promise<string>;
+  /** `gasPrice` is the checked price, so a spike before broadcast cannot raise what the relayer pays. */
+  send(account: string, name: string, args: unknown[], gasLimit: bigint, gasPrice: bigint): Promise<string>;
 }
 
 export class RelayError extends Error {
@@ -64,8 +71,24 @@ const addressOf = (text: string | undefined): string => {
   return text;
 };
 
+/** keccak256 of each published PQAgentAccount runtime, by name (see the generated account-code.ts). */
+export type AccountCodes = Partial<Record<"v6" | "v6Initial" | "v5" | "v4" | "v3" | "v2" | "v1", string>>;
+
+export const accountVersion = (accounts: AccountCodes, code: string) =>
+  (Object.keys(accounts) as (keyof AccountCodes)[]).find((name) => accounts[name] === code);
+
+/** Both v6 builds take agent payments through `executeAsAgentChecked` and have a circuit breaker to unfreeze. */
+export const isV6 = (version: string | undefined) => version === "v6" || version === "v6Initial";
+export const hasSessionAgents = (version: string | undefined) => isV6(version) || version === "v5" || version === "v4";
+
+export interface Relayed {
+  txHash: string;
+  /** Set when an agent payment was sent knowing the contract will record it as a strike, not pay it. */
+  violation?: string;
+}
+
 /** Turns a request into the contract call, the digest function that must have been signed, and the key slot. */
-function plan(r: RelayRequest, keyHash: string) {
+function plan(r: RelayRequest, keyHash: string, checked: boolean, scheme: number) {
   if (r.action === "execute") {
     const target = addressOf(r.target);
     const value = amountOf(r.value);
@@ -84,18 +107,23 @@ function plan(r: RelayRequest, keyHash: string) {
   if (r.action === "agent") {
     const target = addressOf(r.target);
     const value = amountOf(r.value);
-    return { method: "executeAsAgent", middle: [target, value], digest: (nonce: bigint) => ["agentDigest", [keyHash, target, value, nonce, r.deadline]] as const };
+    return { method: checked ? "executeAsAgentChecked" : "executeAsAgent", middle: [target, value], digest: (nonce: bigint) => ["agentDigest", [keyHash, target, value, nonce, r.deadline]] as const };
   }
   if (r.action === "cancelRotate") {
     return { method: "cancelRotate", middle: [], digest: () => ["cancelDigest", [r.deadline]] as const };
   }
+  if (r.action === "unfreeze") {
+    return { method: "unfreezeVault", middle: [], digest: () => ["unfreezeDigest", [scheme, r.deadline]] as const };
+  }
+  if (r.action === "requestUnfreeze") {
+    return { method: "requestUnfreeze", middle: [], digest: () => ["requestUnfreezeDigest", [r.deadline]] as const };
+  }
   throw bad("action");
 }
 
-export function createRelayer({ chain, codeHashes, perAccountPerDay = 30, perDay = 300, perAgentPerDay = 20, agentsPerDay = 200, revokesPerDay = 50, now = () => Date.now() }: {
+export function createRelayer({ chain, accounts, perAccountPerDay = 30, perDay = 300, perAgentPerDay = 20, agentsPerDay = 200, revokesPerDay = 50, violationsPerDay = 50, now = () => Date.now(), quotaFile }: {
   chain: RelayChain;
-  /** keccak256 of each published PQAgentAccount runtime, newest (the one with session agents) first. */
-  codeHashes: readonly string[];
+  accounts: AccountCodes;
   perAccountPerDay?: number;
   perDay?: number;
   perAgentPerDay?: number;
@@ -103,31 +131,60 @@ export function createRelayer({ chain, codeHashes, perAccountPerDay = 30, perDay
   agentsPerDay?: number;
   /** Kill switches are counted on their own, so other traffic cannot use them up. */
   revokesPerDay?: number;
+  /** Of `agentsPerDay`, how many may be policy breaches, relayed only so the strike is recorded. */
+  violationsPerDay?: number;
   now?: () => number;
+  /** Where the day's counts are kept, so a restart does not reset them. Memory only when absent. */
+  quotaFile?: string;
 }) {
   const used = new Map<string, number>();
   let day = 0;
   let total = 0;
   let agentTotal = 0;
   let revokeTotal = 0;
+  let violationTotal = 0;
+  if (quotaFile) {
+    try {
+      const saved = JSON.parse(readFileSync(quotaFile, "utf8")) as { day: number; total: number; agentTotal: number; revokeTotal: number; violationTotal?: number; used: [string, number][] };
+      if ([saved.day, saved.total, saved.agentTotal, saved.revokeTotal].every(Number.isInteger)) {
+        ({ day, total, agentTotal, revokeTotal } = saved);
+        violationTotal = Number.isInteger(saved.violationTotal) ? saved.violationTotal! : 0;
+        for (const [key, count] of saved.used) used.set(key, count);
+      }
+    } catch {
+      // No file yet, or unreadable: start from zero.
+    }
+  }
+  const save = () => {
+    if (!quotaFile) return;
+    try {
+      writeFileSync(`${quotaFile}.tmp`, JSON.stringify({ day, total, agentTotal, revokeTotal, violationTotal, used: [...used] }));
+      renameSync(`${quotaFile}.tmp`, quotaFile);
+    } catch {
+      // A full or read-only disk must not stop relaying; the counts in memory still apply.
+    }
+  };
   // Signatures already accepted: relaying one twice would only burn gas on a revert.
   const inFlight = new Map<string, number>();
   // One transaction is handed to the node at a time, so two cannot take the same wallet nonce.
   let queue: Promise<unknown> = Promise.resolve();
 
-  return async function relay(r: RelayRequest): Promise<string> {
+  return async function relay(r: RelayRequest): Promise<Relayed> {
     const account = addressOf(r.account).toLowerCase();
     const seconds = Math.floor(now() / 1000);
     if (!Number.isInteger(r.deadline) || r.deadline <= seconds || r.deadline > seconds + MAX_DEADLINE_AHEAD) throw bad("deadline");
     const publicKey = Buffer.from(r.publicKey, "base64");
     const signature = Buffer.from(r.signature, "base64");
-    if (publicKey.length !== 1952 || signature.length !== 3309) throw bad("key_or_signature_length");
+    if (r.action === "unfreeze" && r.scheme !== 0x71 && r.scheme !== 0x72) throw bad("scheme");
+    // Only an unfreeze may be signed by the SLH-DSA cold key.
+    const cold = r.action === "unfreeze" && r.scheme === 0x72;
+    if (publicKey.length !== (cold ? 32 : 1952) || signature.length !== (cold ? 7856 : 3309)) throw bad("key_or_signature_length");
     const keyHash = keccak256(publicKey);
-    const call = plan(r, keyHash);
     const agent = r.action === "agent";
     const revoke = r.action === "execute" && r.target!.toLowerCase() === account && (r.data ?? "").startsWith(REVOKE_SELECTOR);
     // An agent has its own allowance, so a runaway bot cannot use up its owner's.
-    const bucket = agent ? `${account}:${keyHash}` : revoke ? `${account}:revoke` : account;
+    const unfreeze = r.action === "unfreeze" || r.action === "requestUnfreeze";
+    const bucket = agent ? `${account}:${keyHash}` : revoke ? `${account}:revoke` : unfreeze ? `${account}:unfreeze` : account;
     const full = () => (used.get(bucket) ?? 0) >= (agent ? perAgentPerDay : perAccountPerDay)
       || (revoke ? revokeTotal >= revokesPerDay : total >= perDay || (agent && agentTotal >= agentsPerDay));
 
@@ -137,47 +194,77 @@ export function createRelayer({ chain, codeHashes, perAccountPerDay = 30, perDay
       total = 0;
       agentTotal = 0;
       revokeTotal = 0;
+      violationTotal = 0;
       used.clear();
     }
     if (full()) throw new RelayError(429, "daily_limit");
 
     const code = await chain.codeHash(account);
-    if (!(agent ? [codeHashes[0]] : codeHashes).includes(code)) throw new RelayError(422, "not_a_pq_account");
-    let nonce: bigint;
-    if (agent) {
+    // Taken from the bytecode, not from anything the contract says.
+    const version = accountVersion(accounts, code);
+    if (!version || (agent && !hasSessionAgents(version))) throw new RelayError(422, "not_a_pq_account");
+    const v6 = isV6(version);
+    // The earlier v6 has no unfreeze requests.
+    if ((r.action === "unfreeze" && !v6) || (r.action === "requestUnfreeze" && version !== "v6")) throw new RelayError(422, "not_a_pq_account");
+    const call = plan(r, keyHash, agent && v6, r.scheme ?? 0);
+    if (v6 && (agent || r.action === "token" || (r.action === "execute" && r.value !== "0")) && (await chain.read(account, "vaultFrozen"))) {
+      throw new RelayError(422, "rejected", "VaultFrozen");
+    }
+    let nonce = 0n;
+    // What a second transaction would have to share with one in flight to be a wasted one.
+    let slot: string;
+    if (unfreeze) {
+      if (cold) {
+        if (hexlify(publicKey) !== (await chain.read(account, "slhDsaPublicKey"))) throw new RelayError(422, "wrong_key");
+      } else if (keyHash !== (await chain.read(account, "publicKeyHash"))) throw new RelayError(422, "wrong_key");
+      // A new freeze or request moves one of these on, so it is not mistaken for the one in flight.
+      const requests = version === "v6" ? await chain.read(account, "unfreezeRequestNonce") : "";
+      slot = `${r.action}:${await chain.read(account, "recoveryNonce")}:${requests}:${await chain.read(account, "strikeCount")}`;
+    } else if (agent) {
       const session = (await chain.read(account, "agentSession", [keyHash])) as readonly unknown[];
       if (!session[0]) throw new RelayError(422, "rejected", "UnknownAgent");
+      if (Number(session[3]) <= seconds) throw new RelayError(422, "rejected", "AgentExpired");
       nonce = session[5] as bigint;
+      slot = `${keyHash}:${nonce}`;
     } else {
       if (keyHash !== (await chain.read(account, "publicKeyHash"))) throw new RelayError(422, "wrong_key");
       nonce = (await chain.read(account, "nonce")) as bigint;
+      slot = r.action === "cancelRotate" ? "cancel" : `owner:${nonce}`;
     }
     const [digestName, digestArgs] = call.digest(nonce);
     const digest = getBytes((await chain.read(account, digestName, [...digestArgs])) as string);
-    if (!ml_dsa65.verify(signature, digest, publicKey)) throw new RelayError(422, "bad_signature");
+    const signed = cold ? slh_dsa_sha2_128s.verify(signature, digest, publicKey) : ml_dsa65.verify(signature, digest, publicKey);
+    if (!signed) throw new RelayError(422, "bad_signature");
 
-    const args = [publicKey, signature, ...call.middle, r.deadline];
+    const args = [...(r.action === "unfreeze" ? [r.scheme] : []), publicKey, signature, ...call.middle, r.deadline];
     const rejected = await chain.simulate(account, call.method, args);
     if (rejected) throw new RelayError(422, "rejected", rejected);
+    const violation = agent && v6 ? await chain.violation(account, args) : null;
+    const spent = () => full() || (violation !== null && violationTotal >= violationsPerDay);
+    if (spent()) throw new RelayError(429, "daily_limit");
     const gas = await chain.estimateGas(account, call.method, args);
     if (gas > MAX_GAS) throw new RelayError(422, "too_expensive");
-    if ((await chain.gasPrice()) > MAX_GAS_PRICE) throw new RelayError(503, "gas_price_high");
+    const gasPrice = await chain.gasPrice();
+    if (gasPrice > MAX_GAS_PRICE) throw new RelayError(503, "gas_price_high");
 
-    const id = `${account}:${keccak256(digest)}`;
+    // A cancellation has no nonce of its own, so there the digest is the identity.
+    const id = `${account}:${slot === "cancel" ? keccak256(digest) : slot}`;
     for (const [key, until] of inFlight) if (until <= now()) inFlight.delete(key);
     if (inFlight.has(id)) throw new RelayError(409, "already_submitted");
     // Checked again here: other requests may have been counted while this one was waiting on the chain.
-    if (full()) throw new RelayError(429, "daily_limit");
+    if (spent()) throw new RelayError(429, "daily_limit");
     inFlight.set(id, now() + 120_000);
     if (revoke) revokeTotal++;
     else total++;
     if (agent) agentTotal++;
+    if (violation !== null) violationTotal++;
     used.set(bucket, (used.get(bucket) ?? 0) + 1);
+    save();
 
-    const sent = queue.then(() => chain.send(account, call.method, args, (gas * 12n) / 10n));
+    const sent = queue.then(() => chain.send(account, call.method, args, (gas * 12n) / 10n, gasPrice));
     queue = sent.catch(() => {});
     try {
-      return await sent;
+      return { txHash: await sent, ...(violation === null ? {} : { violation }) };
     } catch {
       inFlight.delete(id);
       throw new RelayError(503, "send_failed");

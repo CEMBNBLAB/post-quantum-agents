@@ -3,9 +3,13 @@
 // The key can only do what the wallet contract allows it: listed recipients, limits, expiry, until revoked.
 // BSC testnet only; the contract is unaudited.
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
-import { AbiCoder, Contract, JsonRpcProvider, getBytes, id, keccak256, parseEther } from 'ethers';
+import { AbiCoder, Contract, Interface, JsonRpcProvider, decodeBytes32String, getBytes, id, keccak256, parseEther } from 'ethers';
 
 const ABI = ['function agentSession(bytes32) view returns (bool active, uint256 perTx, uint256 daily, uint64 expiresAt, uint256 spent, uint256 nonce)'];
+const EVENTS = new Interface([
+  'event AgentPaid(bytes32 indexed agentKeyHash, uint256 indexed agentNonce, address indexed target, uint256 value)',
+  'event PolicyViolationRecorded(bytes32 indexed agentKeyHash, bytes32 indexed reason, uint256 strikeCount, uint256 maxStrikes)',
+]);
 const b64 = (text) => Uint8Array.from(Buffer.from(text, 'base64'));
 const hex = (text) => Uint8Array.from(Buffer.from(text, 'hex'));
 
@@ -33,7 +37,11 @@ export async function loadAgent(bundleText, passphrase, { rpc = 'https://data-se
     keyHash,
     targets: b.targets,
     policy,
-    /** Signs a payment of `amount` tBNB to `to` and hands it to the gasless relayer. Returns the explorer link. */
+    /**
+     * Signs a payment of `amount` tBNB to `to` and hands it to the gasless relayer. Returns the explorer link.
+     * On a v6 wallet a payment outside the policy is recorded as a strike and nothing is paid; this then throws an
+     * error with `violation` set. Repeating it freezes the wallet, so do not retry.
+     */
     async pay(to, amount) {
       const [s, block] = await Promise.all([policy(), provider.getBlock('latest')]);
       if (!s.active) throw new Error('This agent has been revoked (or was never registered)');
@@ -57,7 +65,19 @@ export async function loadAgent(bundleText, passphrase, { rpc = 'https://data-se
       // The next payment needs the next nonce, so wait for this one.
       const receipt = await provider.waitForTransaction(result.txHash, 1, 120_000);
       if (receipt?.status !== 1) throw new Error(`Rejected on chain: ${result.explorerUrl}`);
-      return result.explorerUrl;
+      // A checked payment can succeed as a transaction and pay nothing. Only the wallet's own event for this
+      // nonce, target and amount proves it was paid, whatever the relayer says.
+      for (const log of receipt.logs) {
+        if (log.address.toLowerCase() !== b.account.toLowerCase()) continue;
+        const event = EVENTS.parseLog(log);
+        if (event?.args[0] !== keyHash) continue;
+        if (event.name === 'AgentPaid' && event.args[1] === BigInt(s.nonce) && event.args[2].toLowerCase() === to.toLowerCase() && event.args[3] === value) return result.explorerUrl;
+        if (event.name === 'PolicyViolationRecorded') {
+          const violation = decodeBytes32String(event.args[1]);
+          throw Object.assign(new Error(`Not paid: policy violation ${violation}, recorded as a strike: ${result.explorerUrl}`), { violation });
+        }
+      }
+      throw new Error(`The transaction did not make this payment: ${result.explorerUrl}`);
     },
   };
 }

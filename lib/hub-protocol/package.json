@@ -6,7 +6,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./circle": "./src/circle.ts",
-    "./registry": "./src/registry.ts"
+    "./registry": "./src/registry.ts",
+    "./launchpad": "./src/launchpad.ts",
+    "./quote-pairs": "./src/quote-pairs.ts",
+    "./burns": "./src/burns.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.5.1",

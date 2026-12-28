@@ -244,6 +244,18 @@ export default function Home() {
           <LiveSignature sample={sample} onRenew={() => setSample(makeSample())} />
         </div>
       </section>
+      <section className="border-y-2 border-ink bg-paper" data-testid="section-early-adopter">
+        <div className="wrap flex flex-wrap items-center justify-between gap-4 py-6">
+          <div className="max-w-[62ch]">
+            <h2 className="display text-2xl sm:text-3xl">{t('PQ Safe Early Adopter list', 'PQ Safe Erken Kullanıcı listesi')}</h2>
+            <p className="mt-2">{t('Create a PQ Safe wallet on BSC Testnet, sign with its ML-DSA key and get your number for a possible future reward. Nothing is promised.', 'BSC Testnet’te PQ Safe cüzdanı oluştur, ML-DSA anahtarınla imzala ve gelecekteki olası bir ödül için sıra numaranı al. Bir vaat değildir.')}</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/wallet" className="btn btn-line">{t('1 · Create PQ Safe', '1 · PQ Safe oluştur')}</Link>
+            <Link href="/profile" className="btn btn-ink" data-testid="link-join-rewards">{t('2 · Join the list', '2 · Listeye katıl')}<ArrowRight className="size-4" aria-hidden="true" /></Link>
+          </div>
+        </div>
+      </section>
       <QuickStart />
       <div className="wrap py-10"><ExtensionCard /></div>
       <section className="border-t-2 border-ink bg-paper">

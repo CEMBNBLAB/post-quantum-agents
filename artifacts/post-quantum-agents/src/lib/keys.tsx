@@ -4,6 +4,7 @@ import { Download, Lock, LockOpen, Upload } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useLang } from '@/lib/i18n';
 import { downloadJson } from '@/lib/download';
+import { createIdleLock } from '@/lib/idle-lock';
 import { Keystore, MIN_PASSPHRASE, STORE_KEY } from '@/lib/keystore-core';
 
 const memory = new Map<string, string>();
@@ -43,6 +44,21 @@ export function KeysProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const waiting = useRef<((ok: boolean) => void)[]>([]);
   const status = keystore.status();
+
+  // Decrypted keys leave memory after 15 minutes without input.
+  useEffect(() => {
+    if (status !== 'unlocked') return;
+    const idle = createIdleLock(() => keystore.lock());
+    const events = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const;
+    for (const name of events) window.addEventListener(name, idle.touch, { passive: true, capture: true });
+    document.addEventListener('visibilitychange', idle.check);
+    const timer = setInterval(idle.check, 15_000);
+    return () => {
+      for (const name of events) window.removeEventListener(name, idle.touch, { capture: true });
+      document.removeEventListener('visibilitychange', idle.check);
+      clearInterval(timer);
+    };
+  }, [status]);
 
   // Another tab changed the keystore under us: start again from the passphrase.
   useEffect(() => {

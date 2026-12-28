@@ -6,9 +6,24 @@ import { extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
+/** Every other host the web app calls. A new RPC or service must be added here. */
+export const CONNECT_SOURCES = [
+  "'self'", 'data:', 'blob:',
+  'https://pqagents.fun', 'https://www.pqagents.fun',
+  // BNB Chain: trading, wallets, the scanner and the SDK page's live check.
+  'https://data-seed-prebsc-1-s1.bnbchain.org:8545', 'https://bsc-testnet-rpc.publicnode.com', 'https://bsc-dataseed.bnbchain.org',
+  'https://opbnb-testnet-rpc.bnbchain.org', 'https://opbnb-mainnet-rpc.bnbchain.org',
+  // The risk scanner's other chains.
+  'https://ethereum-rpc.publicnode.com', 'https://solana-rpc.publicnode.com', 'https://rpc.mainnet.chain.robinhood.com',
+  // Zama private vaults: relayer and the public keys it points to.
+  'https://relayer.testnet.zama.org', 'https://zama-mpc-testnet-public-efd88e2b.s3.eu-west-1.amazonaws.com',
+  // Hub file uploads and downloads (App Storage signed URLs).
+  'https://storage.googleapis.com',
+];
+
 /**
  * The page may run only its own scripts (plus WebAssembly for Zama's encryption), cannot be framed,
- * and may call HTTPS endpoints: BNB Chain and other public RPCs, and Zama's relayer.
+ * and may call only the hosts above.
  */
 export const SECURITY_HEADERS = {
   'Content-Security-Policy': [
@@ -19,7 +34,7 @@ export const SECURITY_HEADERS = {
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob:",
-    "connect-src 'self' data: blob: https: wss:",
+    `connect-src ${CONNECT_SOURCES.join(' ')}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

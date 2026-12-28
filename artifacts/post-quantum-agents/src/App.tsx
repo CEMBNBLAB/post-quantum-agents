@@ -5,6 +5,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Shell } from '@/components/shell';
 import { HubProvider } from '@/lib/hub';
 import { KeysProvider } from '@/lib/keys';
+import { WalletProvider } from '@/lib/wallet-connect';
 import CheckPage from '@/pages/check';
 import Chains from '@/pages/chains';
 import Home from '@/pages/home';
@@ -20,8 +21,13 @@ const AgentPage = lazy(() => import('@/pages/agent'));
 const AgentClassicPage = lazy(() => import('@/pages/agent-classic'));
 const WalletPage = lazy(() => import('@/pages/wallet'));
 const VerifyPage = lazy(() => import('@/pages/verify'));
+const LaunchpadPage = lazy(() => import('@/pages/launchpad'));
+const SdkPage = lazy(() => import('@/pages/sdk'));
 const MuaPage = lazy(() => import('@/pages/mua'));
 const MuaCirclePage = lazy(() => import('@/pages/mua-circle'));
+const ProfilePage = lazy(() => import('@/pages/profile'));
+const BurnsPage = lazy(() => import('@/pages/burns'));
+const AdminRewardsPage = lazy(() => import('@/pages/admin-rewards'));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -38,6 +44,7 @@ function App() {
       <HubProvider>
         <KeysProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+          <WalletProvider>
           <Shell>
             <RoutedErrorBoundary>
               <Switch>
@@ -54,11 +61,29 @@ function App() {
                 <Route path="/verify">
                   <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><VerifyPage /></Suspense>
                 </Route>
+                <Route path="/launchpad">
+                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><LaunchpadPage tab="quantum" /></Suspense>
+                </Route>
+                <Route path="/presale">
+                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><LaunchpadPage tab="presale" /></Suspense>
+                </Route>
+                <Route path="/sdk">
+                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><SdkPage /></Suspense>
+                </Route>
                 <Route path="/mua">
                   <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><MuaPage /></Suspense>
                 </Route>
                 <Route path="/mua/:id">
                   <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><MuaCirclePage /></Suspense>
+                </Route>
+                <Route path="/profile">
+                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><ProfilePage /></Suspense>
+                </Route>
+                <Route path="/burns">
+                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><BurnsPage /></Suspense>
+                </Route>
+                <Route path="/admin/rewards">
+                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><AdminRewardsPage /></Suspense>
                 </Route>
                 <Route path="/lab" component={Lab} />
                 <Route path="/check" component={CheckPage} />
@@ -70,6 +95,7 @@ function App() {
               </Switch>
             </RoutedErrorBoundary>
           </Shell>
+          </WalletProvider>
         </WouterRouter>
         </KeysProvider>
       </HubProvider>

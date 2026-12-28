@@ -6,6 +6,7 @@ import { fromBase64 } from '@workspace/hub-protocol';
 import { keyHash } from '@workspace/hub-protocol/circle';
 import { ABI, BYTECODE, RUNTIME } from './circle-contract.ts';
 import { RUNTIME_V1 } from './circle-contract-v1.ts';
+import { RUNTIME_V2 as CIRCLE_V2 } from './circle-contract-v2.ts';
 
 export const memberKeys = (seed: string) => ml_dsa65.keygen(hexToBytes(seed));
 
@@ -21,7 +22,7 @@ export async function deployVault(signer: Signer, publicKeys: string[], threshol
  */
 export async function readVault(provider: Provider, address: string, publicKeys: string[], threshold: number) {
   const code = await provider.getCode(address);
-  if (code !== RUNTIME && code !== RUNTIME_V1) return { genuine: false as const };
+  if (code !== RUNTIME && code !== CIRCLE_V2 && code !== RUNTIME_V1) return { genuine: false as const };
   const vault = new Contract(address, ABI, provider);
   const [hashes, onChainThreshold, nonce, balance, block] = await Promise.all([
     vault.getFunction('members')() as Promise<string[]>,
@@ -54,9 +55,9 @@ export async function sendPayment(signer: Signer, address: string, p: SignedPaym
 /** Only vaults running the current code have `rotate`. */
 export async function supportsRotation(provider: Provider, address: string): Promise<boolean> {
   const code = await provider.getCode(address);
-  if (code === RUNTIME) return true;
-  const [{ RUNTIME: current }, { RUNTIME_V2 }] = await Promise.all([import('./private-contract.ts'), import('./private-contract-v2.ts')]);
-  return code === current || code === RUNTIME_V2;
+  if (code === RUNTIME || code === CIRCLE_V2) return true;
+  const [{ RUNTIME: current }, { RUNTIME_V3 }, { RUNTIME_V2 }] = await Promise.all([import('./private-contract.ts'), import('./private-contract-v3.ts'), import('./private-contract-v2.ts')]);
+  return code === current || code === RUNTIME_V3 || code === RUNTIME_V2;
 }
 
 export interface SignedRotation {

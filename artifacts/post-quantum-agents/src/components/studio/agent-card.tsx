@@ -61,7 +61,7 @@ export function AgentCard({ studio, agent, session, reload, onRegisterOnChain, o
     const fresh = await readSession(reader, account, keyHash);
     const block = await reader.getBlock('latest');
     const signed = signAgentPayment(account, agent.seed, fresh.nonce, block!.timestamp, target, value);
-    setTest({ label, result: await simulatePayment(reader, account, signed) });
+    setTest({ label, result: await simulatePayment(reader, account, signed, state.version) });
   });
 
   const download = () => run(async () => {
@@ -123,7 +123,10 @@ export function AgentCard({ studio, agent, session, reload, onRegisterOnChain, o
             </div>
             {test && (
               <p role="status" className={`mt-2 p-3 font-bold text-paper ${test.result ? 'bg-madder' : 'bg-teal'}`} data-testid="status-violation">
-                {test.label}: {test.result ? t(`Rejected by the contract (${test.result})`, `Sözleşme reddetti (${test.result})`) : t('the contract would accept it', 'sözleşme kabul ederdi')}
+                {test.label}: {!test.result ? t('the contract would accept it', 'sözleşme kabul ederdi')
+                  // Violation codes are upper case; the contract's error names are not.
+                  : /^[A-Z_]+$/.test(test.result) ? t(`Not paid (${test.result}). If submitted, it is recorded as a strike.`, `Ödenmez (${test.result}). Gönderilirse ihlal olarak kaydedilir.`)
+                    : t(`Rejected by the contract (${test.result})`, `Sözleşme reddetti (${test.result})`)}
               </p>
             )}
           </section>

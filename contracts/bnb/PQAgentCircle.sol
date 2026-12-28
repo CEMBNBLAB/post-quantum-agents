@@ -4,7 +4,7 @@ pragma solidity ^0.8.24;
 /// @title PQAgentCircle
 /// @notice A shared vault on BNB Smart Chain: a payment needs ML-DSA-65 signatures from several members,
 ///         verified by the BEP-736 precompile (Hooke hard fork).
-/// @dev UNAUDITED reference implementation. Testnet only. Deployable on chain 97 only.
+/// @dev UNAUDITED reference implementation. Deployable on chain 97, and on 56 once its precompile is live.
 ///      The number of members is fixed. `threshold` members can replace a key; if fewer than
 ///      `threshold` keys remain, the funds are locked.
 contract PQAgentCircle {
@@ -35,11 +35,16 @@ contract PQAgentCircle {
     error CallFailed();
 
     constructor(bytes32[] memory keyHashes, uint256 threshold_) payable {
-        if (block.chainid != 97) revert UnsupportedChain();
+        // Elsewhere 0x71 is missing or is something else (ArbWasm on Arbitrum chains), which would lock funds.
+        // On 56 it exists only after the Hooke fork: an active precompile answers empty input with 32 bytes.
+        if (block.chainid != 97 && block.chainid != 56) revert UnsupportedChain();
+        (bool live, bytes memory answer) = MLDSA65VERIFY.staticcall("");
+        if (!live || answer.length != 32) revert UnsupportedChain();
         if (keyHashes.length < 2 || keyHashes.length > 5 || threshold_ < 2 || threshold_ > keyHashes.length) {
             revert BadMembers();
         }
         for (uint256 i = 0; i < keyHashes.length; i++) {
+            if (keyHashes[i] == bytes32(0)) revert BadMembers();
             for (uint256 j = 0; j < i; j++) {
                 if (keyHashes[i] == keyHashes[j]) revert BadMembers();
             }
@@ -99,6 +104,7 @@ contract PQAgentCircle {
 
     function _checkNewKey(uint256 member, bytes32 newKeyHash) private view {
         if (member >= keys.length) revert BadMember();
+        if (newKeyHash == bytes32(0)) revert BadMembers();
         for (uint256 i = 0; i < keys.length; i++) {
             if (keys[i] == newKeyHash) revert BadMembers();
         }

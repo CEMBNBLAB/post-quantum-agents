@@ -6,7 +6,7 @@ import { ArrowUpRight, Plus, X } from 'lucide-react';
 import { reader, retryStale, type Studio } from '@/components/studio/shared';
 import { useLang } from '@/lib/i18n';
 import { TESTNET, confirm } from '@/lib/onchain/account';
-import { agentKeyHash, readSession, relayAgentPayment, signAgentPayment, type Session, type SessionAgent } from '@/lib/onchain/session';
+import { agentKeyHash, paymentViolation, readSession, relayAgentPayment, signAgentPayment, simulatePayment, type Session, type SessionAgent } from '@/lib/onchain/session';
 import { submit } from '@/lib/safe-relay';
 import { bnb, short, toWei, useExplain } from '@/lib/safe-ui';
 
@@ -41,13 +41,24 @@ export function TreasuryPanel({ studio, agent, session, reload }: { studio: Stud
         continue;
       }
       try {
+        let refused: string | null = null;
         const hash = await retryStale(async () => {
           const [now, block] = [await readSession(reader, account, keyHash), await reader.getBlock('latest')];
           const signed = signAgentPayment(account, agent.seed, now.nonce, block!.timestamp, row.to, value);
-          return submit(mode, { account, action: 'agent', target: row.to, value: value.toString() }, signed, (s) => relayAgentPayment(s, account, signed));
+          // Asked first, so that pressing the button cannot earn a strike by accident.
+          refused = await simulatePayment(reader, account, signed, state.version);
+          if (refused) return null;
+          return submit(mode, { account, action: 'agent', target: row.to, value: value.toString() }, signed, (s) => relayAgentPayment(s, account, signed, state.version));
         });
+        if (!hash) {
+          mark({ kind: 'failed', reason: t(`The contract would refuse it (${refused}). Nothing was sent.`, `Sözleşme reddederdi (${refused}). Hiçbir şey gönderilmedi.`) });
+          continue;
+        }
         await confirm(reader, hash);
-        mark({ kind: 'sent', hash });
+        const violation = await paymentViolation(reader, account, hash, keyHash, { target: row.to, value });
+        mark(violation
+          ? { kind: 'failed', reason: t(`Not paid: recorded as a strike (${violation}).`, `Ödenmedi: ihlal olarak kaydedildi (${violation}).`) }
+          : { kind: 'sent', hash });
       } catch (e) {
         mark({ kind: 'failed', reason: explain(e) });
       }

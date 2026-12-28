@@ -16,7 +16,10 @@ export const GetRelayStatusResponse = zod.object({
   "reason": zod.string().optional(),
   "address": zod.string().optional(),
   "txHash": zod.string().optional(),
-  "explorerUrl": zod.string().optional()
+  "explorerUrl": zod.string().optional(),
+  "violation": zod.string().optional().describe('The policy breach the sent agent payment will be recorded as; nothing is paid'),
+  "balanceWei": zod.string().optional().describe('The relayer\'s tBNB'),
+  "low": zod.boolean().optional().describe('True below 0.005 tBNB')
 })
 
 
@@ -26,7 +29,7 @@ export const GetRelayStatusResponse = zod.object({
 export const relayActionBodyAccountRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
 export const relayActionBodyPublicKeyMax = 2700;
 
-export const relayActionBodySignatureMax = 4500;
+export const relayActionBodySignatureMax = 10480;
 
 export const relayActionBodyDeadlineMin = 0;
 export const relayActionBodyDeadlineMax = 2147483647;
@@ -44,9 +47,10 @@ export const relayActionBodyAmountMax = 78;
 
 export const RelayActionBody = zod.object({
   "account": zod.string().regex(relayActionBodyAccountRegExp),
-  "action": zod.enum(['execute', 'token', 'cancelRotate', 'agent']),
+  "action": zod.enum(['execute', 'token', 'cancelRotate', 'agent', 'unfreeze', 'requestUnfreeze']),
   "publicKey": zod.string().max(relayActionBodyPublicKeyMax),
-  "signature": zod.string().max(relayActionBodySignatureMax),
+  "signature": zod.string().max(relayActionBodySignatureMax).describe('base64; 10,476 characters only for an SLH-DSA unfreeze'),
+  "scheme": zod.union([zod.literal(113),zod.literal(114)]).optional().describe('unfreeze only: 0x71 or 0x72'),
   "deadline": zod.int().min(relayActionBodyDeadlineMin).max(relayActionBodyDeadlineMax),
   "target": zod.string().regex(relayActionBodyTargetRegExp).optional(),
   "value": zod.string().max(relayActionBodyValueMax).optional(),
@@ -61,7 +65,103 @@ export const RelayActionResponse = zod.object({
   "reason": zod.string().optional(),
   "address": zod.string().optional(),
   "txHash": zod.string().optional(),
-  "explorerUrl": zod.string().optional()
+  "explorerUrl": zod.string().optional(),
+  "violation": zod.string().optional().describe('The policy breach the sent agent payment will be recorded as; nothing is paid'),
+  "balanceWei": zod.string().optional().describe('The relayer\'s tBNB'),
+  "low": zod.boolean().optional().describe('True below 0.005 tBNB')
+})
+
+
+/**
+ * @summary Listed launch proposals, newest first
+ */
+export const listLaunchesResponseManifestNameMax = 40;
+
+export const listLaunchesResponseManifestSymbolMax = 10;
+
+export const listLaunchesResponseManifestTreasuryMax = 42;
+
+export const listLaunchesResponseManifestSoftCapWeiMax = 27;
+
+export const listLaunchesResponseManifestHardCapWeiMax = 27;
+
+export const listLaunchesResponseManifestMaxPerWalletWeiMax = 27;
+
+export const listLaunchesResponseManifestAgentCapWeiMax = 27;
+
+
+
+export const ListLaunchesResponseItem = zod.object({
+  "id": zod.int(),
+  "launchId": zod.string(),
+  "manifest": zod.object({
+  "name": zod.string().max(listLaunchesResponseManifestNameMax),
+  "symbol": zod.string().max(listLaunchesResponseManifestSymbolMax),
+  "network": zod.enum(['testnet', 'mainnet']),
+  "treasury": zod.string().max(listLaunchesResponseManifestTreasuryMax),
+  "threshold": zod.int(),
+  "members": zod.int(),
+  "softCapWei": zod.string().max(listLaunchesResponseManifestSoftCapWeiMax),
+  "hardCapWei": zod.string().max(listLaunchesResponseManifestHardCapWeiMax),
+  "maxPerWalletWei": zod.string().max(listLaunchesResponseManifestMaxPerWalletWeiMax),
+  "startTime": zod.int(),
+  "endTime": zod.int(),
+  "agentCapWei": zod.string().max(listLaunchesResponseManifestAgentCapWeiMax),
+  "issuedAt": zod.int()
+}),
+  "publicKey": zod.string(),
+  "signature": zod.string(),
+  "createdAt": zod.string()
+})
+export const ListLaunchesResponse = zod.array(ListLaunchesResponseItem)
+
+
+/**
+ * @summary List an ML-DSA-65 signed launch proposal
+ */
+export const proposeLaunchBodyManifestNameMax = 40;
+
+export const proposeLaunchBodyManifestSymbolMax = 10;
+
+export const proposeLaunchBodyManifestTreasuryMax = 42;
+
+export const proposeLaunchBodyManifestSoftCapWeiMax = 27;
+
+export const proposeLaunchBodyManifestHardCapWeiMax = 27;
+
+export const proposeLaunchBodyManifestMaxPerWalletWeiMax = 27;
+
+export const proposeLaunchBodyManifestAgentCapWeiMax = 27;
+
+export const proposeLaunchBodyPublicKeyMax = 3000;
+
+export const proposeLaunchBodySignatureMax = 5000;
+
+
+
+export const ProposeLaunchBody = zod.object({
+  "manifest": zod.object({
+  "name": zod.string().max(proposeLaunchBodyManifestNameMax),
+  "symbol": zod.string().max(proposeLaunchBodyManifestSymbolMax),
+  "network": zod.enum(['testnet', 'mainnet']),
+  "treasury": zod.string().max(proposeLaunchBodyManifestTreasuryMax),
+  "threshold": zod.int(),
+  "members": zod.int(),
+  "softCapWei": zod.string().max(proposeLaunchBodyManifestSoftCapWeiMax),
+  "hardCapWei": zod.string().max(proposeLaunchBodyManifestHardCapWeiMax),
+  "maxPerWalletWei": zod.string().max(proposeLaunchBodyManifestMaxPerWalletWeiMax),
+  "startTime": zod.int(),
+  "endTime": zod.int(),
+  "agentCapWei": zod.string().max(proposeLaunchBodyManifestAgentCapWeiMax),
+  "issuedAt": zod.int()
+}),
+  "publicKey": zod.string().max(proposeLaunchBodyPublicKeyMax),
+  "signature": zod.string().max(proposeLaunchBodySignatureMax)
+})
+
+export const ProposeLaunchResponse = zod.object({
+  "id": zod.int(),
+  "launchId": zod.string()
 })
 
 

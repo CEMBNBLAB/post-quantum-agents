@@ -38,6 +38,7 @@ import type {
   HubSession,
   HubUpload,
   HubUploadInput,
+  LaunchProposal,
   MuaApprovalInput,
   MuaCircle,
   MuaCircleInput,
@@ -46,6 +47,8 @@ import type {
   MuaRotationInput,
   MuaTransactionInput,
   MuaVaultInput,
+  ProposeLaunchInput,
+  ProposeLaunchResult,
   RegisterAgentInput,
   RegisterAgentResult,
   RegistryEntry,
@@ -271,6 +274,179 @@ export const useRelayAction = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getRelayActionMutationOptions(options), queryClient);
+    }
+
+export const getListLaunchesUrl = () => {
+
+
+
+
+  return `/api/launchpad`
+}
+
+/**
+ * @summary Listed launch proposals, newest first
+ */
+export const listLaunches = async ( options?: Parameters<typeof customFetch>[1]): Promise<LaunchProposal[]> => {
+
+  return customFetch<LaunchProposal[]>(getListLaunchesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListLaunchesQueryKey = () => {
+    return [
+    `/api/launchpad`
+    ] as const;
+    }
+
+
+export const getListLaunchesQueryOptions = <TData = Awaited<ReturnType<typeof listLaunches>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLaunches>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListLaunchesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listLaunches>>> = ({ signal }) => listLaunches({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listLaunches>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListLaunchesQueryResult = NonNullable<Awaited<ReturnType<typeof listLaunches>>>
+export type ListLaunchesQueryError = ErrorType<unknown>
+
+
+/** @summary Listed launch proposals, newest first */
+export function useListLaunches<TData = Awaited<ReturnType<typeof listLaunches>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLaunches>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLaunches>>,
+          TError,
+          Awaited<ReturnType<typeof listLaunches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Listed launch proposals, newest first */
+export function useListLaunches<TData = Awaited<ReturnType<typeof listLaunches>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLaunches>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLaunches>>,
+          TError,
+          Awaited<ReturnType<typeof listLaunches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Listed launch proposals, newest first */
+export function useListLaunches<TData = Awaited<ReturnType<typeof listLaunches>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLaunches>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Listed launch proposals, newest first */
+export function useListLaunches<TData = Awaited<ReturnType<typeof listLaunches>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLaunches>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListLaunchesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getProposeLaunchUrl = () => {
+
+
+
+
+  return `/api/launchpad`
+}
+
+/**
+ * @summary List an ML-DSA-65 signed launch proposal
+ */
+export const proposeLaunch = async (proposeLaunchInput: ProposeLaunchInput, options?: Parameters<typeof customFetch>[1]): Promise<ProposeLaunchResult> => {
+
+  return customFetch<ProposeLaunchResult>(getProposeLaunchUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(proposeLaunchInput)
+  }
+);}
+
+
+
+
+
+export const getProposeLaunchMutationKey = () => ['proposeLaunch'] as const;
+
+export const getProposeLaunchMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proposeLaunch>>, TError,ProposeLaunchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof proposeLaunch>>, TError,ProposeLaunchMutationVariables, TContext> => {
+
+const mutationKey = getProposeLaunchMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proposeLaunch>>, ProposeLaunchMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  proposeLaunch(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProposeLaunchMutationResult = NonNullable<Awaited<ReturnType<typeof proposeLaunch>>>
+    export type ProposeLaunchMutationBody = BodyType<ProposeLaunchInput>
+    export type ProposeLaunchMutationError = ErrorType<unknown>
+    export type ProposeLaunchMutationVariables = {data: BodyType<ProposeLaunchInput>}
+
+    /** @summary List an ML-DSA-65 signed launch proposal */
+export const useProposeLaunch = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proposeLaunch>>, TError,ProposeLaunchMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof proposeLaunch>>,
+        TError,
+        ProposeLaunchMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProposeLaunchMutationOptions(options), queryClient);
     }
 
 export const getListRegistryUrl = () => {

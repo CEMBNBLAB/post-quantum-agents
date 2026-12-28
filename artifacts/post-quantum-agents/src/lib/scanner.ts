@@ -13,7 +13,7 @@ const MAX_OWNERS = 20;
 /** Selector of anyRecipient(). */
 const ANY_RECIPIENT = '064fff5a';
 
-export interface Published { kind: 'account' | 'circle' | 'privateCircle'; version: number; name: string }
+export interface Published { kind: 'account' | 'circle' | 'privateCircle' | 'launchpad'; version: number; name: string }
 export type Verified = Published & { safeWallet: boolean };
 export interface Multisig { network: string; threshold: number; owners: { address: string; exposed: boolean | null }[] }
 export interface Scan {
@@ -70,7 +70,8 @@ export async function scanAddress(input: string, identify: (code: string) => Pro
     if (status('bsc-testnet') === 'contract') {
       try {
         const found = await identify((await rpc(TESTNET_RPC, 'eth_getCode', [address, 'latest'])) as string);
-        if (found) {
+        // The launchpad is a published contract, but not a wallet or vault to score.
+        if (found && found.kind !== 'launchpad') {
           let safeWallet = false;
           if (found.kind === 'account' && found.version >= 2) {
             // anyRecipient(): a wallet can pay anyone, an agent account only its listed recipient.
