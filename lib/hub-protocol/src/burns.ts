@@ -36,3 +36,44 @@ export const percentOfFixedSupply = (wei: bigint) => ratio(wei * 100n, FIXED_SUP
 
 export const LEDGER_SUM_WEI = LEDGER.reduce((sum, b) => sum + b.wei, 0n);
 export const BURNS: Burn[] = LEDGER.map(({ wei, ...b }, i) => ({ index: i + 1, amount: formatPqa(wei), ...b }));
+
+// ---- Protocol revenue flywheel: PQABuybackSplitter. Not deployed until an address is configured. ----
+
+export const FLYWHEEL_CONTRACT = 'PQABuybackSplitter';
+/** The contract's starting split, and the floor its buyback share can never go under. */
+export const FLYWHEEL_SPLIT = { buybackBps: 5000, devBps: 3000, relayerBps: 2000, minBuybackBps: 2500 };
+export const FLYWHEEL_TIMELOCK_HOURS = 24;
+export const REVENUE_SOURCES = [
+  { tag: 'LAUNCHPAD', name: 'Quantum Launchpad', description: 'Planned: platform fees from token launches and curve trades.' },
+  { tag: 'PQ_NFT', name: 'Post-Quantum NFTs', description: 'Planned: fees from post-quantum NFT mints and sales.' },
+  { tag: 'PRO_API', name: 'Agent Studio Pro', description: 'Planned: paid Agent Studio and API plans.' },
+  { tag: 'B2B_AUDIT', name: 'B2B Quantum Audits', description: 'Planned: quantum-risk audits for businesses.' },
+] as const;
+export type RevenueTag = (typeof REVENUE_SOURCES)[number]['tag'];
+
+/** Raw integers as decimal strings: BNB and $PQA amounts are in wei. */
+export interface FlywheelStats { epochs: string; totalBnbProcessed: string; totalBuybackBnb: string; totalPqaBurned: string }
+export const ZERO_FLYWHEEL_STATS: FlywheelStats = { epochs: '0', totalBnbProcessed: '0', totalBuybackBnb: '0', totalPqaBurned: '0' };
+
+export interface Flywheel {
+  contractName: typeof FLYWHEEL_CONTRACT;
+  status: 'live' | 'staged-ready';
+  splitterAddress: string | null;
+  split: typeof FLYWHEEL_SPLIT;
+  timelockHours: number;
+  burnDestination: string;
+  revenueSources: ReadonlyArray<{ tag: RevenueTag; name: string; description: string }>;
+  onChainStats: FlywheelStats;
+}
+
+/** A non-zero 0x address, or null. */
+export const splitterAddress = (value: unknown): string | null =>
+  typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.test(value) && !/^0x0{40}$/.test(value) ? value : null;
+
+export function flywheel(address: unknown, stats: FlywheelStats = ZERO_FLYWHEEL_STATS): Flywheel {
+  const splitter = splitterAddress(address);
+  return {
+    contractName: FLYWHEEL_CONTRACT, status: splitter ? 'live' : 'staged-ready', splitterAddress: splitter, split: FLYWHEEL_SPLIT,
+    timelockHours: FLYWHEEL_TIMELOCK_HOURS, burnDestination: BURN_ADDRESS, revenueSources: REVENUE_SOURCES, onChainStats: splitter ? stats : ZERO_FLYWHEEL_STATS,
+  };
+}

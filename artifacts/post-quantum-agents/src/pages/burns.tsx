@@ -1,6 +1,7 @@
 // Live $PQA buyback and burn tracker. The numbers come from BSC Mainnet through /api/token/burns.
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight, Flame } from 'lucide-react';
+import { FlywheelSection } from '@/components/flywheel-section';
 import { BURN_ADDRESS, PQA_TOKEN_ADDRESS, fetchBurns, groupDigits, ledgerView } from '@/lib/burns';
 import { useLang, usePageMeta } from '@/lib/i18n';
 
@@ -91,6 +92,8 @@ export default function BurnsPage() {
           </p>
         )}
       </section>
+
+      <FlywheelSection flywheel={view.flywheel} />
     </div>
   );
 }

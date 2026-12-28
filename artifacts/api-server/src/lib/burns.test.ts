@@ -8,17 +8,21 @@ const E18 = 10n ** 18n;
 const SUPPLY = 1_000_000_000n * E18;
 
 /** A fake RPC. `bad` says which URLs fail; `calls` records every request. */
-function fake({ dead = LEDGER_SUM_WEI, supply = SUPPLY, chainId = 56n, bad = (_url: string) => false } = {}) {
+function fake({ splitter = "", stats = {} as Record<string, bigint>, dead = LEDGER_SUM_WEI, supply = SUPPLY, chainId = 56n, bad = (_url: string) => false } = {}) {
   const state = { dead, supply, chainId, bad, calls: [] as { url: string; method: string; data?: string }[], time: 1_000_000 };
   const request = (async (url: string, init: RequestInit) => {
-    const { method, params } = JSON.parse(String(init.body)) as { method: string; params: Array<{ data: string }> };
+    const { method, params } = JSON.parse(String(init.body)) as { method: string; params: Array<{ data: string; to?: string }> };
     state.calls.push({ url, method, data: params[0]?.data });
     assert.ok(init.signal, "every request has a timeout");
     if (state.bad(url)) throw new Error("down");
+    if (splitter && params[0]?.to === splitter) {
+      const stat = stats[params[0].data];
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: stat === undefined ? "0x" : `0x${stat.toString(16).padStart(64, "0")}` }));
+    }
     const value = method === "eth_chainId" ? state.chainId : method === "eth_blockNumber" ? 141_972_000n : params[0]!.data === "0x18160ddd" ? state.supply : state.dead;
     return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: `0x${value.toString(16)}` }));
   }) as unknown as typeof fetch;
-  return { state, tracker: createBurnTracker({ fetch: request, now: () => state.time }) };
+  return { state, tracker: createBurnTracker({ fetch: request, now: () => state.time, splitter }) };
 }
 
 test("amounts and percentages round half up with bigint math", () => {
@@ -106,4 +110,33 @@ test("with no reading at all the endpoint answers 200 from the ledger, on both p
   } finally {
     server.close();
   }
+});
+
+const SPLITTER = `0x${"5a".repeat(20)}`;
+const STATS = { "0xa686f400": 3n, "0xc1f5138a": 9n * E18, "0x2cb8a2fa": 4n * E18, "0x6a47fcfd": 12345n * E18 };
+
+test("without a splitter address the flywheel is staged, and nothing extra is read", async () => {
+  for (const splitter of ["", "0x123", `0x${"0".repeat(40)}`]) {
+    const { state, tracker } = fake({ splitter });
+    const { flywheel } = await tracker.get();
+    assert.deepEqual([flywheel.contractName, flywheel.status, flywheel.splitterAddress, state.calls.length], ["PQABuybackSplitter", "staged-ready", null, 4]);
+    assert.deepEqual(flywheel.split, { buybackBps: 5000, devBps: 3000, relayerBps: 2000, minBuybackBps: 2500 });
+    assert.deepEqual([flywheel.timelockHours, flywheel.burnDestination], [24, "0x000000000000000000000000000000000000dEaD"]);
+    assert.deepEqual(flywheel.revenueSources.map((s) => [s.tag, s.name]), [["LAUNCHPAD", "Quantum Launchpad"], ["PQ_NFT", "Post-Quantum NFTs"], ["PRO_API", "Agent Studio Pro"], ["B2B_AUDIT", "B2B Quantum Audits"]]);
+    assert.deepEqual(flywheel.onChainStats, { epochs: "0", totalBnbProcessed: "0", totalBuybackBnb: "0", totalPqaBurned: "0" });
+  }
+});
+
+test("with a splitter address the flywheel is live and reads its counters", async () => {
+  const { flywheel } = await fake({ splitter: SPLITTER, stats: STATS }).tracker.get();
+  assert.deepEqual([flywheel.status, flywheel.splitterAddress], ["live", SPLITTER]);
+  assert.deepEqual(flywheel.onChainStats, { epochs: "3", totalBnbProcessed: (9n * E18).toString(), totalBuybackBnb: (4n * E18).toString(), totalPqaBurned: (12345n * E18).toString() });
+});
+
+test("a failed flywheel read gives zeros and leaves the burn figures alone", async () => {
+  const zero = { epochs: "0", totalBnbProcessed: "0", totalBuybackBnb: "0", totalPqaBurned: "0" };
+  const partial = await fake({ splitter: SPLITTER, stats: { "0xa686f400": 3n } }).tracker.get();
+  assert.deepEqual([partial.source, partial.totalBurned.formatted, partial.flywheel.status, partial.flywheel.onChainStats], ["live", "2261022.84", "live", zero]);
+  const down = await fake({ splitter: SPLITTER, stats: STATS, bad: () => true }).tracker.get();
+  assert.deepEqual([down.source, down.flywheel.status, down.flywheel.onChainStats], ["ledger-fallback", "live", zero]);
 });
