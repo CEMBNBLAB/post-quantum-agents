@@ -292,3 +292,13 @@ The `/check` page reads public RPCs to show whether an address's public key is a
 ## QuantumHub
 
 `/hub`: sign in with a browser-held ML-DSA-65 wallet and publish signed project releases (10 MB per file). Needs the API server (`artifacts/api-server`), PostgreSQL (`DATABASE_URL`) and Replit App Storage. Set `ADMIN_ADDRESSES` to the wallet addresses allowed to remove any project. Message formats are in `lib/hub-protocol`.
+
+
+### Mua Private Vault v5 (Zama FHE + ML-DSA-65)
+
+`contracts/bnb/PQAgentPrivateCircle.sol` v5 adds two confidential governance features on top of ERC-7984 cUSDC and BEP-736 ML-DSA-65 approvals:
+
+- **Encrypted spending limit:** An encrypted per-payment cap enforced on ciphertext (`FHE.select`). Payments at or below it need `M` approvals; payments above it silently move `0` and set a member-only `needsMore` flag so members can retry once with `M+1` (capped at `N`) approvals without double-spending. Setting or clearing the limit also requires `M+1` PQ approvals.
+- **Sealed counter-offers:** Members privately encrypt the maximum amount they are willing to approve, bound to their ML-DSA-65 signature. The contract computes on ciphertext the largest amount accepted by at least `M` members (the M-th highest ceiling, capped at the request) using an optimal 2–5 member sorting network and settles in a single round.
+
+See [`docs/MUA-V5-PRIVACY.md`](docs/MUA-V5-PRIVACY.md) for decryption permissions, HCU budget, and honest leakage limits.

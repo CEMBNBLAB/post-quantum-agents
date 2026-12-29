@@ -2,10 +2,10 @@
 export type ContractKind = 'account' | 'circle' | 'privateCircle' | 'launchpad';
 
 export async function identify(code: string) {
-  const [account, accountV6, accountV6Initial, accountV5, accountV4, accountV3, accountV2, accountV1, circle, circleV2, circleV1, priv, privV3, privV1, privV2, launchpad, launchpadV1] = await Promise.all([
+  const [account, accountV6, accountV6Initial, accountV5, accountV4, accountV3, accountV2, accountV1, circle, circleV2, circleV1, priv, privV4, privV3, privV1, privV2, launchpad, launchpadV1] = await Promise.all([
     import('./contract'), import('./contract-v6'), import('./contract-v6-initial'), import('./contract-v5'), import('./contract-v4'), import('./contract-v3'), import('./contract-v2'), import('./contract-v1'),
     import('./circle-contract'), import('./circle-contract-v2'), import('./circle-contract-v1'),
-    import('./private-contract'), import('./private-contract-v3'), import('./private-contract-v1'), import('./private-contract-v2'),
+    import('./private-contract'), import('./private-contract-v4'), import('./private-contract-v3'), import('./private-contract-v1'), import('./private-contract-v2'),
     import('./launchpad-contract'), import('./launchpad-contract-v1'),
   ]);
   const list: [string, ContractKind, number, string][] = [
@@ -22,7 +22,8 @@ export async function identify(code: string) {
     [circle.RUNTIME, 'circle', 3, 'PQAgentCircle v3'],
     [circleV2.RUNTIME_V2, 'circle', 2, 'PQAgentCircle v2'],
     [circleV1.RUNTIME_V1, 'circle', 1, 'PQAgentCircle v1'],
-    [priv.RUNTIME, 'privateCircle', 4, 'PQAgentPrivateCircle v4'],
+    [priv.RUNTIME, 'privateCircle', 5, 'PQAgentPrivateCircle v5 (encrypted spending limits and sealed counter-offers)'],
+    [privV4.RUNTIME_V4, 'privateCircle', 4, 'PQAgentPrivateCircle v4'],
     [privV3.RUNTIME_V3, 'privateCircle', 3, 'PQAgentPrivateCircle v3'],
     [privV2.RUNTIME_V2, 'privateCircle', 2, 'PQAgentPrivateCircle v2'],
     [privV1.RUNTIME_V1, 'privateCircle', 1, 'PQAgentPrivateCircle v1'],

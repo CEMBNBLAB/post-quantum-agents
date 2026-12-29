@@ -128,3 +128,39 @@ export function verifyDigest(publicKey: Uint8Array, signature: Uint8Array, diges
     return false;
   }
 }
+
+// --- PQAgentPrivateCircle v5: Encrypted spending limits & sealed counter-offers ---
+
+const PREPARE_LIMIT_DOMAIN = keccak_256(utf8ToBytes('PQA_PRIVATE_PREPARE_LIMIT_V1'));
+const ACTIVATE_LIMIT_DOMAIN = keccak_256(utf8ToBytes('PQA_PRIVATE_ACTIVATE_LIMIT_V1'));
+const CLEAR_LIMIT_DOMAIN = keccak_256(utf8ToBytes('PQA_PRIVATE_CLEAR_LIMIT_V1'));
+const OFFER_DOMAIN = keccak_256(utf8ToBytes('PQA_PRIVATE_OFFER_V1'));
+const SETTLE_OFFERS_DOMAIN = keccak_256(utf8ToBytes('PQA_PRIVATE_SETTLE_OFFERS_V1'));
+
+/** A member's permission to propose one encrypted spending limit; matches PQAgentPrivateCircle.prepareLimitDigest. */
+export const prepareLimitDigest = (vault: string, handle: string) =>
+  keccak_256(concatBytes(PREPARE_LIMIT_DOMAIN, word(CHAIN_ID), word(BigInt(vault)), word(BigInt(handle))));
+
+/** Activating a proposed encrypted spending limit; matches PQAgentPrivateCircle.activateLimitDigest. */
+export const activateLimitDigest = (p: { vault: string; nonce: number; proposalId: number; handle: string; deadline: number }) =>
+  keccak_256(concatBytes(
+    ACTIVATE_LIMIT_DOMAIN, word(CHAIN_ID), word(BigInt(p.vault)), word(BigInt(p.nonce)),
+    word(BigInt(p.proposalId)), word(BigInt(p.handle)), word(BigInt(p.deadline)),
+  ));
+
+/** Disabling the encrypted spending limit; matches PQAgentPrivateCircle.clearLimitDigest. */
+export const clearLimitDigest = (p: { vault: string; nonce: number; deadline: number }) =>
+  keccak_256(concatBytes(CLEAR_LIMIT_DOMAIN, word(CHAIN_ID), word(BigInt(p.vault)), word(BigInt(p.nonce)), word(BigInt(p.deadline))));
+
+/** One member's sealed counter-offer ceiling on a payment; matches PQAgentPrivateCircle.offerDigest. */
+export const offerDigest = (p: { vault: string; ref: number; member: number; handle: string }) =>
+  keccak_256(concatBytes(
+    OFFER_DOMAIN, word(CHAIN_ID), word(BigInt(p.vault)), word(BigInt(p.ref)), word(BigInt(p.member)), word(BigInt(p.handle)),
+  ));
+
+/** Settling sealed counter-offers in a single round; matches PQAgentPrivateCircle.settleOffersDigest. */
+export const settleOffersDigest = (p: { vault: string; nonce: number; ref: number; offeredMask: number; deadline: number }) =>
+  keccak_256(concatBytes(
+    SETTLE_OFFERS_DOMAIN, word(CHAIN_ID), word(BigInt(p.vault)), word(BigInt(p.nonce)),
+    word(BigInt(p.ref)), word(BigInt(p.offeredMask)), word(BigInt(p.deadline)),
+  ));

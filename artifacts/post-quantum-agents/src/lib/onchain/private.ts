@@ -8,12 +8,13 @@ import { bscTestnet } from '@zama-fhe/sdk/chains';
 import { createConfig } from '@zama-fhe/sdk/ethers';
 import { web } from '@zama-fhe/sdk/web';
 import { fromBase64 } from '@workspace/hub-protocol';
-import { keyHash, prepareDigest } from '@workspace/hub-protocol/circle';
+import { keyHash, offerDigest, prepareDigest, prepareLimitDigest } from '@workspace/hub-protocol/circle';
 import { TESTNET } from './account.ts';
 import { ABI, BYTECODE, RUNTIME } from './private-contract.ts';
 import { RUNTIME_V1 } from './private-contract-v1.ts';
 import { RUNTIME_V2 } from './private-contract-v2.ts';
 import { RUNTIME_V3 } from './private-contract-v3.ts';
+import { RUNTIME_V4 } from './private-contract-v4.ts';
 
 /** Zama's test tokens on BSC testnet. Anyone can mint the underlying; both use 6 decimals. */
 export const USDC = '0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC';
@@ -43,7 +44,7 @@ function sdk(seed: string, provider: Provider) {
   return session;
 }
 
-/** Decrypts an encrypted amount this member was given access to. */
+/** Decrypts an encrypted euint64 amount this member was given access to. */
 export async function decrypt(seed: string, provider: Provider, handle: string, contract: string): Promise<bigint> {
   if (handle === ZeroHash) return 0n;
   const session = sdk(seed, provider);
@@ -53,10 +54,39 @@ export async function decrypt(seed: string, provider: Provider, handle: string, 
   return BigInt(result[value] as bigint);
 }
 
+/** Decrypts an encrypted ebool flag (such as needsMore) this member was given access to. */
+export async function decryptBool(seed: string, provider: Provider, handle: string, contract: string): Promise<boolean> {
+  if (handle === ZeroHash) return false;
+  const session = sdk(seed, provider);
+  await session.permits.grantPermit([contract as `0x${string}`]);
+  const value = handle as EncryptedValue;
+  const result = await session.decryption.decryptValues([{ encryptedValue: value, contractAddress: contract as `0x${string}` }]);
+  const raw = result[value];
+  return typeof raw === 'boolean' ? raw : BigInt(raw as bigint) !== 0n;
+}
+
 export async function deployPrivateVault(signer: Signer, publicKeys: string[], viewers: string[], threshold: number): Promise<string> {
   const factory = new ContractFactory(ABI, BYTECODE, signer);
   const contract = await factory.deploy(publicKeys.map((k) => keyHash(fromBase64(k))), viewers, threshold, CUSDC);
   return contract.deploymentTransaction()!.hash;
+}
+
+export interface PrivatePaymentOnChain {
+  to: string;
+  amount: string;
+  moved: string;
+  needsMore: string;
+  stage: number;
+  offeredMask: number;
+  offerCount: number;
+}
+
+export interface PrivateLimitOnChain {
+  active: boolean;
+  handle: string;
+  requiredApprovals: number;
+  proposalCount: number;
+  latestProposal: { id: number; handle: string } | null;
 }
 
 /** As for open vaults, nothing is trusted until the chain shows this exact contract, members and token. */
@@ -64,12 +94,12 @@ export async function readPrivateVault(
   provider: Provider, address: string, members: { publicKey: string; viewer: string | null }[], threshold: number, refs: number[],
 ) {
   const code = await provider.getCode(address);
-  // V3 and later ask for a member signature to create a payment; earlier vaults do not.
-  const version = code === RUNTIME ? 4 : code === RUNTIME_V3 ? 3 : code === RUNTIME_V2 ? 2 : code === RUNTIME_V1 ? 1 : 0;
+  // V5 adds encrypted spending limits & sealed counter-offers; V3+ require a member sig to prepare.
+  const version = code === RUNTIME ? 5 : code === RUNTIME_V4 ? 4 : code === RUNTIME_V3 ? 3 : code === RUNTIME_V2 ? 2 : code === RUNTIME_V1 ? 1 : 0;
   if (!version) return { genuine: false as const };
   const vault = new Contract(address, ABI, provider);
   const token = new Contract(CUSDC, ['function confidentialBalanceOf(address) view returns (bytes32)'], provider);
-  const [hashes, viewers, onChainThreshold, tokenAddress, nonce, balanceHandle, block, payments] = await Promise.all([
+  const [hashes, viewers, onChainThreshold, tokenAddress, nonce, balanceHandle, block, payments, limit] = await Promise.all([
     vault.getFunction('members')() as Promise<string[]>,
     vault.getFunction('viewKeyList')() as Promise<string[]>,
     vault.getFunction('threshold')() as Promise<bigint>,
@@ -80,11 +110,31 @@ export async function readPrivateVault(
     Promise.all(refs.map(async (ref) => {
       try {
         const [to, amount, moved] = (await vault.getFunction('payment')(ref)) as [string, string, string];
-        return [ref, { to, amount, moved }] as const;
+        if (version >= 5) {
+          const [needsMore, stage, offeredMask, offerCount] = (await vault.getFunction('paymentMeta')(ref)) as [string, bigint, bigint, bigint];
+          return [ref, {
+            to, amount, moved, needsMore,
+            stage: Number(stage), offeredMask: Number(offeredMask), offerCount: Number(offerCount),
+          } satisfies PrivatePaymentOnChain] as const;
+        }
+        return [ref, {
+          to, amount, moved, needsMore: ZeroHash,
+          stage: BigInt(moved) !== 0n ? 2 : 0, offeredMask: 0, offerCount: 0,
+        } satisfies PrivatePaymentOnChain] as const;
       } catch {
         return [ref, null] as const;
       }
     })),
+    version >= 5
+      ? (async (): Promise<PrivateLimitOnChain> => {
+          const [active, handle, requiredApprovals, proposalCount] = (await vault.getFunction('limitInfo')()) as [boolean, string, bigint, bigint];
+          const count = Number(proposalCount);
+          const latestProposal = count > 0
+            ? { id: count - 1, handle: (await vault.getFunction('limitProposal')(count - 1)) as string }
+            : null;
+          return { active, handle, requiredApprovals: Number(requiredApprovals), proposalCount: count, latestProposal };
+        })()
+      : Promise.resolve(null),
   ]);
   const genuine = Number(onChainThreshold) === threshold && tokenAddress === CUSDC && hashes.length === viewers.length
     && hashes.every((h, i) => {
@@ -94,8 +144,16 @@ export async function readPrivateVault(
   if (!genuine) return { genuine: false as const };
   return {
     genuine: true as const, version, size: hashes.length, nonce: Number(nonce), balanceHandle, now: block!.timestamp,
+    highThreshold: threshold < hashes.length ? threshold + 1 : threshold,
+    limit,
     payments: new Map(payments),
   };
+}
+
+/** Reads a member's own sealed counter-offer handle (only decryptable by that member). */
+export async function readMemberOffer(provider: Provider, address: string, ref: number, member: number): Promise<string> {
+  const vault = new Contract(address, ABI, provider);
+  return (await vault.getFunction('memberOffer')(ref, member)) as string;
 }
 
 /** Mints test USDC, wraps it into the vault as confidential USDC and lets the members read the new balance. */
@@ -117,13 +175,25 @@ export async function fundPrivateVault(signer: Signer, address: string, amount: 
 
 const OLD_PREPARE = ['function prepare(address,bytes32,bytes) returns (uint256)'];
 
+export interface MemberSigner {
+  position: number;
+  publicKey: string;
+  sign: (digest: Uint8Array) => Uint8Array;
+}
+
+export interface ApprovalInput {
+  member: number;
+  publicKey: string;
+  signature: string;
+}
+
 /**
  * Encrypts the amount in the browser and records it on chain. Returns the payment's id and handle.
  * `member` signs for vaults that require it; pass null for older ones.
  */
 export async function preparePayment(
   seed: string, provider: Provider, signer: Signer, address: string, to: string, amount: bigint,
-  member: { position: number; publicKey: string; sign: (digest: Uint8Array) => Uint8Array } | null,
+  member: MemberSigner | null,
 ) {
   const { encryptedValues, inputProof } = await sdk(seed, provider).encrypt({
     values: [{ value: amount, type: 'euint64' }],
@@ -149,10 +219,78 @@ export async function preparePayment(
 }
 
 export async function sendPrivatePayment(
-  signer: Signer, address: string, ref: number,
-  approvals: { member: number; publicKey: string; signature: string }[], deadline: number,
+  signer: Signer, address: string, ref: number, approvals: ApprovalInput[], deadline: number,
 ): Promise<string> {
   const vault = new Contract(address, ABI, signer);
   const tx = await vault.getFunction('execute')(ref, approvals.map((a) => [a.member, fromBase64(a.publicKey), fromBase64(a.signature)]), deadline);
+  return tx.hash as string;
+}
+
+/** Proposes an encrypted per-payment spending limit on chain (v5). */
+export async function prepareSpendingLimit(
+  seed: string, provider: Provider, signer: Signer, address: string, limitAmount: bigint, member: MemberSigner,
+) {
+  const { encryptedValues, inputProof } = await sdk(seed, provider).encrypt({
+    values: [{ value: limitAmount, type: 'euint64' }],
+    contractAddress: address as `0x${string}`,
+    userAddress: (await signer.getAddress()) as `0x${string}`,
+  });
+  const vault = new Contract(address, ABI, signer);
+  const handle0 = encryptedValues[0]!;
+  const hex = typeof handle0 === 'string' ? handle0 : '0x' + bytesToHex(handle0 as Uint8Array);
+  const tx = await vault.getFunction('prepareLimit')(hex, inputProof, member.position, fromBase64(member.publicKey), member.sign(prepareLimitDigest(address, hex)));
+  const receipt = await tx.wait();
+  for (const log of receipt.logs) {
+    const event = vault.interface.parseLog(log);
+    if (event?.name === 'LimitProposed') {
+      const proposalId = Number(event.args[0]);
+      const handle = (await vault.getFunction('limitProposal')(proposalId)) as string;
+      return { proposalId, handle };
+    }
+  }
+  throw new Error('Limit proposal was not recorded');
+}
+
+/** Activates a proposed encrypted spending limit with highThreshold() PQ approvals (v5). */
+export async function activateSpendingLimit(
+  signer: Signer, address: string, proposalId: number, approvals: ApprovalInput[], deadline: number,
+): Promise<string> {
+  const vault = new Contract(address, ABI, signer);
+  const tx = await vault.getFunction('activateLimit')(proposalId, approvals.map((a) => [a.member, fromBase64(a.publicKey), fromBase64(a.signature)]), deadline);
+  return tx.hash as string;
+}
+
+/** Disables the active encrypted spending limit with highThreshold() PQ approvals (v5). */
+export async function clearSpendingLimit(
+  signer: Signer, address: string, approvals: ApprovalInput[], deadline: number,
+): Promise<string> {
+  const vault = new Contract(address, ABI, signer);
+  const tx = await vault.getFunction('clearLimit')(approvals.map((a) => [a.member, fromBase64(a.publicKey), fromBase64(a.signature)]), deadline);
+  return tx.hash as string;
+}
+
+/** Submits one member's sealed maximum ceiling for a payment (v5). */
+export async function submitCounterOffer(
+  seed: string, provider: Provider, signer: Signer, address: string, ref: number, ceilingAmount: bigint, member: MemberSigner,
+): Promise<string> {
+  const { encryptedValues, inputProof } = await sdk(seed, provider).encrypt({
+    values: [{ value: ceilingAmount, type: 'euint64' }],
+    contractAddress: address as `0x${string}`,
+    userAddress: (await signer.getAddress()) as `0x${string}`,
+  });
+  const vault = new Contract(address, ABI, signer);
+  const handle0 = encryptedValues[0]!;
+  const hex = typeof handle0 === 'string' ? handle0 : '0x' + bytesToHex(handle0 as Uint8Array);
+  const sig = member.sign(offerDigest({ vault: address, ref, member: member.position, handle: hex }));
+  const tx = await vault.getFunction('submitOffer')(ref, hex, inputProof, member.position, fromBase64(member.publicKey), sig);
+  return tx.hash as string;
+}
+
+/** Settles sealed counter-offers in a single round with threshold PQ approvals (v5). */
+export async function settleCounterOffers(
+  signer: Signer, address: string, ref: number, approvals: ApprovalInput[], deadline: number,
+): Promise<string> {
+  const vault = new Contract(address, ABI, signer);
+  const tx = await vault.getFunction('settleOffers')(ref, approvals.map((a) => [a.member, fromBase64(a.publicKey), fromBase64(a.signature)]), deadline);
   return tx.hash as string;
 }
