@@ -28,6 +28,8 @@ function setup() {
 }
 
 const state = setup();
+/** The one relayer of this server, shared with the developer API so both count against the same quotas. */
+export const getRelayerState = () => state;
 const perVisitor = createLimiter(10, 60_000);
 const perVisitorDay = createLimiter(100, 24 * 60 * 60_000);
 // A missing Origin proves nothing (anyone can omit it), so such requests get the smaller allowance.

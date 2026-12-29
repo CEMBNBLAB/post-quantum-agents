@@ -42,6 +42,8 @@ app.use(cors({ origin: (origin, done) => done(null, !!origin && isAllowedOrigin(
 const reads = createLimiter(600, 60_000);
 const writes = createLimiter(60, 60_000);
 app.use("/api", (req, res, next) => {
+  // The developer API has its own limits, per API key and per address.
+  if (req.path.startsWith("/v1/")) return next();
   const limit = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS" ? reads : writes;
   const wait = limit(req.ip ?? "unknown");
   if (!wait) return next();

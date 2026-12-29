@@ -23,7 +23,7 @@ export function VerifyLink({ signed }: { signed: Signed }) {
   return (
     <Link href="/verify" className="btn btn-line" data-testid="link-launch-verify"
       onClick={() => handToVerify({ publicKey: toBase64(signed.publicKey), digest: signed.digest, signature: toBase64(signed.signature) })}>
-      {t('Verify this signature on /verify', 'Bu imzayı /verify’da doğrula')}
+      {t('Verify this signature on /verify', 'Bu imzayı /verify’da doğrula', '在 /verify 验证此签名')}
     </Link>
   );
 }

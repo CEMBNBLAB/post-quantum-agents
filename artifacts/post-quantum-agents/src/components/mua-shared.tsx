@@ -27,7 +27,7 @@ export function TimeLeft({ seconds }: { seconds: number }) {
   const minutes = Math.max(1, Math.floor(seconds / 60));
   return (
     <span className="text-sm text-muted-foreground">
-      {hours ? t(`Expires in ${hours} h`, `${hours} saat içinde süresi dolar`) : t(`Expires in ${minutes} min`, `${minutes} dakika içinde süresi dolar`)}
+      {hours ? t(`Expires in ${hours} h`, `${hours} saat içinde süresi dolar`, `将在 ${hours} 小时后过期`) : t(`Expires in ${minutes} min`, `${minutes} dakika içinde süresi dolar`, `将在 ${minutes} 分钟后过期`)}
     </span>
   );
 }

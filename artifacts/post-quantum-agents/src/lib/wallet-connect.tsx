@@ -103,7 +103,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     if (choice.id === 'pq-web') {
       const address = validAddress(choice.address);
       restore.current = null;
-      if (address && keystore.status() !== 'none') use({ id: 'pq-web', kind: 'pq-web', address, chainId: 97, name: 'PQ Safe', provider: null });
+      if (address && keystore.status() !== 'none') use({ id: 'pq-web', kind: 'pq-web', address, chainId: 97, name: 'PQ Safe Wallet', provider: null });
       else remember(null);
       return;
     }
@@ -132,7 +132,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         // No deployed wallet yet: the wallet page creates one.
         if (!address) return navigate('/wallet');
         if (turn.current !== mine) return;
-        use({ id: 'pq-web', kind: 'pq-web', address, chainId: 97, name: 'PQ Safe', provider: null });
+        use({ id: 'pq-web', kind: 'pq-web', address, chainId: 97, name: 'PQ Safe Wallet', provider: null });
         remember({ id: 'pq-web', address });
         setOpen(true);
         return;

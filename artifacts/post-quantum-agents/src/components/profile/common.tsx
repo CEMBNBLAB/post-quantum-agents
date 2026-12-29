@@ -36,9 +36,9 @@ export function TransactionLog({ state }: { state: { busy: boolean; error: strin
   const { t } = useLang();
   return (
     <div aria-live="polite" className="space-y-2">
-      {state.busy && <p role="status" className="text-sm font-bold">{t('Waiting for your wallet and the chain…', 'Cüzdanın ve zincir bekleniyor…')}</p>}
+      {state.busy && <p role="status" className="text-sm font-bold">{t('Waiting for your wallet and the chain…', 'Cüzdanın ve zincir bekleniyor…', '正在等待你的钱包和区块链…')}</p>}
       {state.error && <p role="alert" className="bg-madder p-3 text-sm font-semibold text-paper">{state.error}</p>}
-      {state.hashes.map((h) => <p key={h} className="text-sm">{t('Transaction', 'İşlem')}: <a className="link mono" href={`${TESTNET.explorer}/tx/${h}`} target="_blank" rel="noopener noreferrer">{h.slice(0, 12)}…</a></p>)}
+      {state.hashes.map((h) => <p key={h} className="text-sm">{t('Transaction', 'İşlem', '交易')}: <a className="link mono" href={`${TESTNET.explorer}/tx/${h}`} target="_blank" rel="noopener noreferrer">{h.slice(0, 12)}…</a></p>)}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import launchpadRouter from "./launchpad";
 import walletRegistryRouter from "./walletRegistry";
 import quotePairsRouter from "./quotePairs";
 import burnsRouter from "./burns";
+import developerV1Router from "./developerV1";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use(launchpadRouter);
 router.use(walletRegistryRouter);
 router.use(quotePairsRouter);
 router.use(burnsRouter);
+router.use(developerV1Router);
 
 export default router;

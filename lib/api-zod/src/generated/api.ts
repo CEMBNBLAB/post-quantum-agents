@@ -1121,3 +1121,179 @@ export const SetMuaTransactionResponse = zod.object({
 })
 
 
+/**
+ * @summary Whether the developer API is on, and for which chain
+ */
+export const GetDeveloperStatusResponse = zod.object({
+  "enabled": zod.boolean(),
+  "chainId": zod.int(),
+  "relayerConfigured": zod.boolean(),
+  "audited": zod.boolean()
+})
+
+
+/**
+ * @summary Plan tiers; paid pricing is to be announced
+ */
+export const ListDeveloperTiersResponse = zod.looseObject({
+
+})
+
+
+/**
+ * @summary Self-service testnet free key (3 per address per day), shown once
+ */
+export const createDeveloperKeyBodyLabelMax = 60;
+
+
+
+export const CreateDeveloperKeyBody = zod.object({
+  "label": zod.string().max(createDeveloperKeyBodyLabelMax).optional()
+})
+
+export const CreateDeveloperKeyResponse = zod.object({
+  "apiKey": zod.string(),
+  "keyId": zod.string(),
+  "plan": zod.enum(['free', 'paid']),
+  "limits": zod.looseObject({
+
+}).optional()
+})
+
+
+/**
+ * @summary Create a key of either plan with DEVELOPER_API_ADMIN_SECRET
+ */
+export const createDeveloperKeyAsAdminBodyLabelMax = 60;
+
+
+
+export const CreateDeveloperKeyAsAdminBody = zod.object({
+  "plan": zod.enum(['free', 'paid']).optional(),
+  "label": zod.string().max(createDeveloperKeyAsAdminBodyLabelMax).optional()
+})
+
+export const CreateDeveloperKeyAsAdminResponse = zod.object({
+  "apiKey": zod.string(),
+  "keyId": zod.string(),
+  "plan": zod.enum(['free', 'paid']),
+  "limits": zod.looseObject({
+
+}).optional()
+})
+
+
+/**
+ * @summary Limits and counters of this key
+ */
+export const GetDeveloperUsageResponse = zod.looseObject({
+
+})
+
+
+/**
+ * @summary Relay a signed wallet action on the shared sponsored relayer
+ */
+export const relayDeveloperActionBodyAccountRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
+export const relayDeveloperActionBodyPublicKeyMax = 2700;
+
+export const relayDeveloperActionBodySignatureMax = 10480;
+
+export const relayDeveloperActionBodyDeadlineMin = 0;
+export const relayDeveloperActionBodyDeadlineMax = 2147483647;
+
+export const relayDeveloperActionBodyTargetRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
+export const relayDeveloperActionBodyValueMax = 78;
+
+export const relayDeveloperActionBodyDataMax = 1202;
+
+export const relayDeveloperActionBodyTokenRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
+export const relayDeveloperActionBodyToRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
+export const relayDeveloperActionBodyAmountMax = 78;
+
+
+
+export const RelayDeveloperActionBody = zod.object({
+  "account": zod.string().regex(relayDeveloperActionBodyAccountRegExp),
+  "action": zod.enum(['execute', 'token', 'cancelRotate', 'agent', 'unfreeze', 'requestUnfreeze']),
+  "publicKey": zod.string().max(relayDeveloperActionBodyPublicKeyMax),
+  "signature": zod.string().max(relayDeveloperActionBodySignatureMax).describe('base64; 10,476 characters only for an SLH-DSA unfreeze'),
+  "scheme": zod.union([zod.literal(113),zod.literal(114)]).optional().describe('unfreeze only: 0x71 or 0x72'),
+  "deadline": zod.int().min(relayDeveloperActionBodyDeadlineMin).max(relayDeveloperActionBodyDeadlineMax),
+  "target": zod.string().regex(relayDeveloperActionBodyTargetRegExp).optional(),
+  "value": zod.string().max(relayDeveloperActionBodyValueMax).optional(),
+  "data": zod.string().max(relayDeveloperActionBodyDataMax).optional(),
+  "token": zod.string().regex(relayDeveloperActionBodyTokenRegExp).optional(),
+  "to": zod.string().regex(relayDeveloperActionBodyToRegExp).optional(),
+  "amount": zod.string().max(relayDeveloperActionBodyAmountMax).optional()
+})
+
+export const RelayDeveloperActionResponse = zod.object({
+  "txHash": zod.string(),
+  "explorerUrl": zod.string(),
+  "violation": zod.string().optional()
+})
+
+
+/**
+ * @summary On-chain status of a PQ Safe Wallet; add ?agentKeyHash=0x... for that session agent
+ */
+export const GetDeveloperWalletStatusParams = zod.object({
+  "account": zod.coerce.string()
+})
+
+export const GetDeveloperWalletStatusResponse = zod.looseObject({
+
+})
+
+
+/**
+ * @summary relay_success, policy_violation and vault_frozen events of this key
+ */
+export const listDeveloperEventsQueryLimitMin = 1;
+export const listDeveloperEventsQueryLimitMax = 200;
+
+
+
+export const ListDeveloperEventsQueryParams = zod.object({
+  "limit": zod.coerce.number().int().min(listDeveloperEventsQueryLimitMin).max(listDeveloperEventsQueryLimitMax).optional()
+})
+
+export const ListDeveloperEventsResponse = zod.looseObject({
+
+})
+
+
+/**
+ * @summary Webhooks of this key
+ */
+export const ListDeveloperWebhooksResponse = zod.looseObject({
+
+})
+
+
+/**
+ * @summary Register an HTTPS webhook; deliveries carry X-PQA-Signature-256
+ */
+export const CreateDeveloperWebhookBody = zod.object({
+  "url": zod.url(),
+  "events": zod.array(zod.enum(['relay_success', 'policy_violation', 'vault_frozen'])).optional()
+})
+
+export const CreateDeveloperWebhookResponse = zod.looseObject({
+
+})
+
+
+/**
+ * @summary Delete a webhook
+ */
+export const DeleteDeveloperWebhookParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeleteDeveloperWebhookResponse = zod.looseObject({
+
+})
+
+

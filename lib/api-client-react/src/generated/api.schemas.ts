@@ -5,6 +5,74 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface DeveloperKeyInput {
+  /** @maxLength 60 */
+  label?: string;
+}
+
+export type DeveloperAdminKeyInputPlan = typeof DeveloperAdminKeyInputPlan[keyof typeof DeveloperAdminKeyInputPlan];
+
+
+export const DeveloperAdminKeyInputPlan = {
+  free: 'free',
+  paid: 'paid',
+} as const;
+
+export interface DeveloperAdminKeyInput {
+  plan?: DeveloperAdminKeyInputPlan;
+  /** @maxLength 60 */
+  label?: string;
+}
+
+export type DeveloperWebhookInputEventsItem = typeof DeveloperWebhookInputEventsItem[keyof typeof DeveloperWebhookInputEventsItem];
+
+
+export const DeveloperWebhookInputEventsItem = {
+  relay_success: 'relay_success',
+  policy_violation: 'policy_violation',
+  vault_frozen: 'vault_frozen',
+} as const;
+
+export interface DeveloperWebhookInput {
+  url: string;
+  events?: DeveloperWebhookInputEventsItem[];
+}
+
+export interface DeveloperError {
+  error: string;
+  reason?: string;
+}
+
+export interface DeveloperStatus {
+  enabled: boolean;
+  chainId: number;
+  relayerConfigured: boolean;
+  audited: boolean;
+}
+
+export type DeveloperKeyPlan = typeof DeveloperKeyPlan[keyof typeof DeveloperKeyPlan];
+
+
+export const DeveloperKeyPlan = {
+  free: 'free',
+  paid: 'paid',
+} as const;
+
+export type DeveloperKeyLimits = { [key: string]: unknown };
+
+export interface DeveloperKey {
+  apiKey: string;
+  keyId: string;
+  plan: DeveloperKeyPlan;
+  limits?: DeveloperKeyLimits;
+}
+
+export interface DeveloperRelayResult {
+  txHash: string;
+  explorerUrl: string;
+  violation?: string;
+}
+
 export interface HubError {
   error: string;
 }
@@ -471,4 +539,26 @@ export interface RelayResult {
   /** True below 0.005 tBNB */
   low?: boolean;
 }
+
+export type ListDeveloperTiers200 = { [key: string]: unknown };
+
+export type GetDeveloperUsage200 = { [key: string]: unknown };
+
+export type GetDeveloperWalletStatus200 = { [key: string]: unknown };
+
+export type ListDeveloperEventsParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+};
+
+export type ListDeveloperEvents200 = { [key: string]: unknown };
+
+export type ListDeveloperWebhooks200 = { [key: string]: unknown };
+
+export type CreateDeveloperWebhook201 = { [key: string]: unknown };
+
+export type DeleteDeveloperWebhook200 = { [key: string]: unknown };
 

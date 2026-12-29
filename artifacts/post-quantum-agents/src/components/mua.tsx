@@ -43,7 +43,7 @@ export function Mua({ mood = 'hello', className }: { mood?: MuaMood; className?:
     <button
       type="button"
       onClick={() => setHop((n) => n + 1)}
-      aria-label={t('Mua, the vault keeper. Tap to cheer her up.', 'Kasa bekçisi Mua. Sevindirmek için dokun.')}
+      aria-label={t('Mua, the vault keeper. Tap to cheer her up.', 'Kasa bekçisi Mua. Sevindirmek için dokun.', 'Mua，金库守护者。点一下让她开心起来。')}
       className={cn('mua-float block aspect-[7/9] shrink-0', className)}
       data-testid="button-mua"
       data-mood={frame}

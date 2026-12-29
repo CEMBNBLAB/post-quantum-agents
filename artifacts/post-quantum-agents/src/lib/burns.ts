@@ -69,7 +69,7 @@ export async function fetchBurns(): Promise<BurnView> {
 }
 
 /** Groups the whole part of a decimal string without turning it into a float. */
-export function groupDigits(decimal: string, lang: 'en' | 'tr'): string {
+export function groupDigits(decimal: string, lang: 'en' | 'tr' | 'zh'): string {
   const [whole, fraction] = decimal.split('.');
   const [group, point] = lang === 'tr' ? ['.', ','] : [',', '.'];
   const grouped = whole!.replace(/\B(?=(\d{3})+(?!\d))/g, group);

@@ -129,6 +129,41 @@ The vault and wallet constructors accept chain 97, and chain 56 only if its `0x7
 
 It is **packaged for npm but not published**: ESM with type declarations, checked by a test of what `npm pack` would ship. `pnpm --filter @qpagents/sdk build` and `pnpm --filter @qpagents/sdk test`.
 
+## Agent Wallet Service
+
+For teams whose AI agents need to pay for things: per-agent keys, limits enforced by the wallet contract, a circuit breaker and an event feed. **BSC testnet only, unaudited.** Site page: `/developers`. SDK: [`lib/sdk`](lib/sdk#agent-wallet) (not on npm yet).
+
+```bash
+pnpm --filter @qpagents/sdk build && node lib/sdk/examples/agent-wallet-quickstart.mjs
+curl -X POST https://<site>/api/v1/keys -H 'content-type: application/json' -d '{"label":"my-agent"}'
+```
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/status`, `GET /api/v1/tiers` | Availability and plan limits (public) |
+| `POST /api/v1/keys` | Free testnet key, 3 per address per day, shown once |
+| `POST /api/v1/admin/keys` | Either plan, with the admin secret |
+| `GET /api/v1/usage` | Limits and counters |
+| `POST /api/v1/relay` | Relay a signed action; refuses secret keys and seeds |
+| `GET /api/v1/wallets/:account/status` | Wallet status, optional `?agentKeyHash=` |
+| `GET /api/v1/events` | `relay_success`, `policy_violation`, `vault_frozen` |
+| `GET`, `POST /api/v1/webhooks`, `DELETE /api/v1/webhooks/:id` | HTTPS webhooks signed with `X-PQA-Signature-256` |
+
+Plans: Testnet Free (30 requests a minute, 25 relays a day, 2 webhooks) and Team / Pro (300, 1,000, 20; price to be announced, no payment processing). All plans share the one testnet relayer: by default the API relays at most 100 actions a day in total, 50 of them for free keys, and the relayer’s own caps also apply.
+
+| Env var | Meaning |
+|---|---|
+| `RELAYER_PRIVATE_KEY` | Secret. Testnet gas key of the existing relayer; without it `/v1/relay` answers 503 |
+| `DEVELOPER_API_ADMIN_SECRET` | Secret. Enables `/v1/admin/keys` |
+| `DEVELOPER_API_ENABLED` | Must be `true` for the API to run on chain 56 (off by default there) |
+| `DATABASE_URL` | Postgres for hashed keys, counters, events and webhooks (tables `developer_api_*`; `pnpm --filter @workspace/db run push`) |
+| `DEVELOPER_API_STORE_FILE` | Without `DATABASE_URL`: the JSON file used instead. Default: the system temp directory |
+| `DEVELOPER_API_DAILY_RELAY_CAP` | Relays a day across all keys (default 100) |
+| `DEVELOPER_API_FREE_DAILY_RELAY_CAP` | Relays a day across all free keys (default 50) |
+| `BSC_CHAIN_ID`, `BSC_TESTNET_RPC` | Chain (default 97) and RPC |
+
+Limits: per-minute and per-address request limits are kept in memory, per server process. The file fallback serves one process, and in the temp directory it does not survive a republish. Events cover only actions relayed with that key, not ones sent directly to the chain.
+
 ## BEP-736 / Hooke compatibility
 
 [BEP-736](https://github.com/bnb-chain/BEPs/blob/master/BEPs/BEP-736.md) adds two precompiles. Input is `publicKey || 32-byte message || signature` (raw, no selector or padding); output is a 32-byte `1` for valid.

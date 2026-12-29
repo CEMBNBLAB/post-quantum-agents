@@ -1,3 +1,4 @@
+import { useLang } from '@/lib/i18n';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
@@ -23,15 +24,23 @@ const WalletPage = lazy(() => import('@/pages/wallet'));
 const VerifyPage = lazy(() => import('@/pages/verify'));
 const LaunchpadPage = lazy(() => import('@/pages/launchpad'));
 const SdkPage = lazy(() => import('@/pages/sdk'));
+const DevelopersPage = lazy(() => import('@/pages/developers'));
 const MuaPage = lazy(() => import('@/pages/mua'));
 const MuaCirclePage = lazy(() => import('@/pages/mua-circle'));
 const ProfilePage = lazy(() => import('@/pages/profile'));
 const BurnsPage = lazy(() => import('@/pages/burns'));
+const NftPage = lazy(() => import('@/pages/nft'));
+const DocsPage = lazy(() => import('@/pages/docs'));
 const AdminRewardsPage = lazy(() => import('@/pages/admin-rewards'));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 });
+
+function Loading() {
+  const { t } = useLang();
+  return <>{t('Loading…', 'Loading…', '加载中…')}</>;
+}
 
 function RoutedErrorBoundary({ children }: { children: ReactNode }) {
   const [location] = useLocation();
@@ -50,40 +59,49 @@ function App() {
               <Switch>
                 <Route path="/" component={Home} />
                 <Route path="/agent">
-                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><AgentPage /></Suspense>
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><AgentPage /></Suspense>
                 </Route>
                 <Route path="/agent/classic">
-                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><AgentClassicPage /></Suspense>
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><AgentClassicPage /></Suspense>
                 </Route>
                 <Route path="/wallet">
-                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><WalletPage /></Suspense>
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><WalletPage /></Suspense>
                 </Route>
                 <Route path="/verify">
-                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><VerifyPage /></Suspense>
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><VerifyPage /></Suspense>
                 </Route>
                 <Route path="/launchpad">
-                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><LaunchpadPage tab="quantum" /></Suspense>
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><LaunchpadPage tab="quantum" /></Suspense>
                 </Route>
                 <Route path="/presale">
-                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><LaunchpadPage tab="presale" /></Suspense>
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><LaunchpadPage tab="presale" /></Suspense>
                 </Route>
                 <Route path="/sdk">
-                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><SdkPage /></Suspense>
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><SdkPage /></Suspense>
+                </Route>
+                <Route path="/developers">
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><DevelopersPage /></Suspense>
                 </Route>
                 <Route path="/mua">
-                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><MuaPage /></Suspense>
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><MuaPage /></Suspense>
                 </Route>
                 <Route path="/mua/:id">
-                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><MuaCirclePage /></Suspense>
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><MuaCirclePage /></Suspense>
                 </Route>
                 <Route path="/profile">
-                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><ProfilePage /></Suspense>
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><ProfilePage /></Suspense>
                 </Route>
                 <Route path="/burns">
-                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><BurnsPage /></Suspense>
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><BurnsPage /></Suspense>
+                </Route>
+                <Route path="/nft">
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><NftPage /></Suspense>
+                </Route>
+                <Route path="/docs">
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><DocsPage /></Suspense>
                 </Route>
                 <Route path="/admin/rewards">
-                  <Suspense fallback={<p className="wrap py-20" role="status">Loading…</p>}><AdminRewardsPage /></Suspense>
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><AdminRewardsPage /></Suspense>
                 </Route>
                 <Route path="/lab" component={Lab} />
                 <Route path="/check" component={CheckPage} />

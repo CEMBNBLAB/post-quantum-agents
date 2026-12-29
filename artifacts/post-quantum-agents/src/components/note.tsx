@@ -23,7 +23,7 @@ export function Note({ payment, vault, seed, position }: { payment: MuaPayment; 
   return (
     <p className="mt-1 flex items-start gap-2 break-words" data-testid="text-mua-note">
       {open ? <LockOpen className="mt-1 size-4 shrink-0" aria-hidden="true" /> : <Lock className="mt-1 size-4 shrink-0" aria-hidden="true" />}
-      <span>{open ? query.data : t('Encrypted note (members only)', 'Şifreli not (yalnızca üyeler)')}</span>
+      <span>{open ? query.data : t('Encrypted note (members only)', 'Şifreli not (yalnızca üyeler)', '加密笔记（仅成员可见）')}</span>
     </p>
   );
 }

@@ -140,9 +140,10 @@
   --chart-4: 346 76% 82%;
   --chart-5: 338 62% 12%;
 
-  --app-font-sans: 'Schibsted Grotesk', sans-serif;
-  --app-font-serif: Georgia, serif;
-  --app-font-mono: 'Martian Mono', monospace;
+  --app-font-cjk: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC';
+  --app-font-sans: 'Schibsted Grotesk', var(--app-font-cjk), sans-serif;
+  --app-font-serif: Georgia, var(--app-font-cjk), serif;
+  --app-font-mono: 'Martian Mono', var(--app-font-cjk), monospace;
   --radius: 0.125rem;
   --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0); /*replace with H S L */
   --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0); /*replace with H S L */
@@ -451,7 +452,7 @@
 
 @layer components {
   .display {
-    font-family: 'Anybody', 'Schibsted Grotesk', sans-serif;
+    font-family: 'Anybody', 'Schibsted Grotesk', var(--app-font-cjk), sans-serif;
     font-stretch: 88%;
     font-weight: 800;
     letter-spacing: -0.03em;
@@ -490,6 +491,12 @@
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Chinese only: no tracking or condensing, and taller lines so characters do not collide. */
+.font-cjk { font-family: var(--app-font-cjk), sans-serif; }
+html:lang(zh-CN) .display { font-stretch: 100%; letter-spacing: 0; line-height: 1.18; }
+html:lang(zh-CN) .mono { font-stretch: 100%; letter-spacing: 0; }
+html:lang(zh-CN) [class*='tracking-'] { letter-spacing: 0; }
 
 @keyframes mua-float {
   0%, 100% { transform: translateY(0) rotate(-1.2deg); }

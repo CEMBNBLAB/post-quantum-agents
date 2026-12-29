@@ -8,6 +8,8 @@ servers:
   - url: /api
     description: Base API path
 tags:
+  - name: developer
+    description: Versioned developer API (/api/v1). BSC testnet, unaudited.
   - name: hub
     description: QuantumHub
   - name: health
@@ -361,8 +363,205 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/MuaCircle"}
+  /v1/status:
+    get:
+      operationId: getDeveloperStatus
+      tags: [developer]
+      summary: Whether the developer API is on, and for which chain
+      security: []
+      responses:
+        "200": {content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperStatus"}}}, description: OK}
+        "503": {description: "Disabled or not configured", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+  /v1/tiers:
+    get:
+      operationId: listDeveloperTiers
+      tags: [developer]
+      summary: Plan tiers; paid pricing is to be announced
+      security: []
+      responses:
+        "200": {content: {application/json: {schema: {type: object}}}, description: OK}
+        "503": {description: "Disabled or not configured", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+  /v1/keys:
+    post:
+      operationId: createDeveloperKey
+      tags: [developer]
+      summary: Self-service testnet free key (3 per address per day), shown once
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/DeveloperKeyInput"}
+      responses:
+        "201": {content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperKey"}}}, description: OK}
+        "429": {description: "Too many keys today", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "503": {description: "Disabled or not configured", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+  /v1/admin/keys:
+    post:
+      operationId: createDeveloperKeyAsAdmin
+      tags: [developer]
+      summary: Create a key of either plan with DEVELOPER_API_ADMIN_SECRET
+      security: [{developerAdminSecret: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/DeveloperAdminKeyInput"}
+      responses:
+        "201": {content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperKey"}}}, description: OK}
+        "401": {description: "Wrong secret", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "429": {description: "Too many attempts", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "503": {description: "Disabled or not configured", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+  /v1/usage:
+    get:
+      operationId: getDeveloperUsage
+      tags: [developer]
+      summary: Limits and counters of this key
+      security: [{developerKey: []}]
+      responses:
+        "200": {content: {application/json: {schema: {type: object}}}, description: OK}
+        "401": {description: "Missing or unknown API key", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "429": {description: "Rate or quota limit; see Retry-After", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "503": {description: "Disabled or not configured", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+  /v1/relay:
+    post:
+      operationId: relayDeveloperAction
+      tags: [developer]
+      summary: Relay a signed wallet action on the shared sponsored relayer
+      security: [{developerKey: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RelayActionInput"}
+      responses:
+        "200": {content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperRelayResult"}}}, description: OK}
+        "400": {description: "Invalid input, or secret material in the body", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "422": {description: "Refused by the wallet or the relayer", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "401": {description: "Missing or unknown API key", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "429": {description: "Rate or quota limit; see Retry-After", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "503": {description: "Disabled or not configured", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+  /v1/wallets/{account}/status:
+    get:
+      operationId: getDeveloperWalletStatus
+      tags: [developer]
+      summary: On-chain status of a PQ Safe Wallet; add ?agentKeyHash=0x... for that session agent
+      security: [{developerKey: []}]
+      parameters:
+        - {name: account, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {content: {application/json: {schema: {type: object}}}, description: OK}
+        "400": {description: "Invalid address or key hash", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "502": {description: "Chain did not answer", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "401": {description: "Missing or unknown API key", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "429": {description: "Rate or quota limit; see Retry-After", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "503": {description: "Disabled or not configured", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+  /v1/events:
+    get:
+      operationId: listDeveloperEvents
+      tags: [developer]
+      summary: relay_success, policy_violation and vault_frozen events of this key
+      security: [{developerKey: []}]
+      parameters:
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 200}}
+      responses:
+        "200": {content: {application/json: {schema: {type: object}}}, description: OK}
+        "401": {description: "Missing or unknown API key", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "429": {description: "Rate or quota limit; see Retry-After", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "503": {description: "Disabled or not configured", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+  /v1/webhooks:
+    get:
+      operationId: listDeveloperWebhooks
+      tags: [developer]
+      summary: Webhooks of this key
+      security: [{developerKey: []}]
+      responses:
+        "200": {content: {application/json: {schema: {type: object}}}, description: OK}
+        "401": {description: "Missing or unknown API key", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "429": {description: "Rate or quota limit; see Retry-After", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "503": {description: "Disabled or not configured", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+    post:
+      operationId: createDeveloperWebhook
+      tags: [developer]
+      summary: Register an HTTPS webhook; deliveries carry X-PQA-Signature-256
+      security: [{developerKey: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/DeveloperWebhookInput"}
+      responses:
+        "201": {content: {application/json: {schema: {type: object}}}, description: OK}
+        "400": {description: "URL not allowed", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "409": {description: "Plan webhook limit reached", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "401": {description: "Missing or unknown API key", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "429": {description: "Rate or quota limit; see Retry-After", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "503": {description: "Disabled or not configured", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+  /v1/webhooks/{id}:
+    delete:
+      operationId: deleteDeveloperWebhook
+      tags: [developer]
+      summary: Delete a webhook
+      security: [{developerKey: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200": {content: {application/json: {schema: {type: object}}}, description: OK}
+        "404": {description: "Not found", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "401": {description: "Missing or unknown API key", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "429": {description: "Rate or quota limit; see Retry-After", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
+        "503": {description: "Disabled or not configured", content: {application/json: {schema: {$ref: "#/components/schemas/DeveloperError"}}}}
 components:
+  securitySchemes:
+    developerKey: {type: http, scheme: bearer, description: "pqa_test_... key"}
+    developerAdminSecret: {type: http, scheme: bearer}
   schemas:
+    DeveloperKeyInput:
+      type: object
+      properties:
+        label: {type: string, maxLength: 60}
+    DeveloperAdminKeyInput:
+      type: object
+      properties:
+        plan: {type: string, enum: [free, paid]}
+        label: {type: string, maxLength: 60}
+    DeveloperWebhookInput:
+      type: object
+      required: [url]
+      properties:
+        url: {type: string, format: uri}
+        events:
+          type: array
+          items: {type: string, enum: [relay_success, policy_violation, vault_frozen]}
+    DeveloperError:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+        reason: {type: string}
+    DeveloperStatus:
+      type: object
+      required: [enabled, chainId, relayerConfigured, audited]
+      properties:
+        enabled: {type: boolean}
+        chainId: {type: integer}
+        relayerConfigured: {type: boolean}
+        audited: {type: boolean}
+    DeveloperKey:
+      type: object
+      required: [apiKey, keyId, plan]
+      properties:
+        apiKey: {type: string}
+        keyId: {type: string}
+        plan: {type: string, enum: [free, paid]}
+        limits: {type: object}
+    DeveloperRelayResult:
+      type: object
+      required: [txHash, explorerUrl]
+      properties:
+        txHash: {type: string}
+        explorerUrl: {type: string}
+        violation: {type: string}
     HubError:
       type: object
       required: [error]

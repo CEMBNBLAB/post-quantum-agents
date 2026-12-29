@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { useLang } from '@/lib/i18n';
+import { localeFor, useLang } from '@/lib/i18n';
 import { downloadBackup, storedWallet, type EncryptedWallet, type UnlockedWallet } from '@/lib/wallet';
 
 interface HubValue {
@@ -55,18 +55,18 @@ export function useErrorText(): (error: unknown) => string {
   const { t } = useLang();
   return (error) => {
     switch (errorCode(error)) {
-      case 'not_signed_in': return t('Your session has ended. Sign in again.', 'Oturumun sona erdi. Yeniden giriş yap.');
-      case 'username_taken': return t('That username is taken. Choose another.', 'Bu kullanıcı adı alınmış. Başka bir ad seç.');
-      case 'slug_taken': return t('That short name is taken. Choose another.', 'Bu kısa ad alınmış. Başka bir ad seç.');
-      case 'version_exists': return t('This project already has that version. Use a new version number.', 'Bu projede o sürüm zaten var. Yeni bir sürüm numarası kullan.');
-      case 'quota_exceeded': return t('You have reached a Hub limit for projects, uploads or storage. Try again later, or delete a project you no longer need.', "Hub'ın proje, yükleme veya depolama sınırına ulaştın. Daha sonra dene ya da ihtiyacın olmayan bir projeyi sil.");
-      case 'bad_signature': return t('The Hub could not confirm the signature. Try again.', 'Hub imzayı doğrulayamadı. Yeniden dene.');
-      case 'hash_mismatch': return t('The uploaded file did not match the one you signed, so it was discarded. Try again.', 'Yüklenen dosya imzaladığın dosyayla eşleşmedi ve silindi. Yeniden dene.');
-      case 'challenge_expired': return t('The sign-in request expired. Try again.', 'Giriş isteğinin süresi doldu. Yeniden dene.');
-      case 'invalid_repo_url': return t('The repository link must start with https://', 'Depo bağlantısı https:// ile başlamalı');
-      case 'forbidden': return t('This account is not allowed to do that.', 'Bu hesabın bunu yapma izni yok.');
-      case 'not_found': return t('This project no longer exists.', 'Bu proje artık yok.');
-      default: return t('That did not work. Check your connection and try again.', 'İşlem tamamlanamadı. Bağlantını kontrol edip yeniden dene.');
+      case 'not_signed_in': return t('Your session has ended. Sign in again.', 'Oturumun sona erdi. Yeniden giriş yap.', '会话已结束，请重新登录。');
+      case 'username_taken': return t('That username is taken. Choose another.', 'Bu kullanıcı adı alınmış. Başka bir ad seç.', '该用户名已被占用，请选择其他用户名。');
+      case 'slug_taken': return t('That short name is taken. Choose another.', 'Bu kısa ad alınmış. Başka bir ad seç.', '该简称已被占用，请选择其他简称。');
+      case 'version_exists': return t('This project already has that version. Use a new version number.', 'Bu projede o sürüm zaten var. Yeni bir sürüm numarası kullan.', '此项目已存在该版本，请使用新的版本号。');
+      case 'quota_exceeded': return t('You have reached a Hub limit for projects, uploads or storage. Try again later, or delete a project you no longer need.', "Hub'ın proje, yükleme veya depolama sınırına ulaştın. Daha sonra dene ya da ihtiyacın olmayan bir projeyi sil.", '你已达到 Hub 的项目、上传或存储限额。请稍后重试，或删除不再需要的项目。');
+      case 'bad_signature': return t('The Hub could not confirm the signature. Try again.', 'Hub imzayı doğrulayamadı. Yeniden dene.', 'Hub 无法确认签名，请重试。');
+      case 'hash_mismatch': return t('The uploaded file did not match the one you signed, so it was discarded. Try again.', 'Yüklenen dosya imzaladığın dosyayla eşleşmedi ve silindi. Yeniden dene.', '上传的文件与您签名的文件不匹配，已丢弃。请重试。');
+      case 'challenge_expired': return t('The sign-in request expired. Try again.', 'Giriş isteğinin süresi doldu. Yeniden dene.', '登录请求已过期。请重试。');
+      case 'invalid_repo_url': return t('The repository link must start with https://', 'Depo bağlantısı https:// ile başlamalı', '仓库链接必须以 https:// 开头');
+      case 'forbidden': return t('This account is not allowed to do that.', 'Bu hesabın bunu yapma izni yok.', '此账户无权执行此操作。');
+      case 'not_found': return t('This project no longer exists.', 'Bu proje artık yok.', '此项目已不存在。');
+      default: return t('That did not work. Check your connection and try again.', 'İşlem tamamlanamadı. Bağlantını kontrol edip yeniden dene.', '操作未成功。请检查网络连接并重试。');
     }
   };
 }
@@ -78,7 +78,7 @@ export const nextPaint = () => new Promise<void>((resolve) => { setTimeout(resol
 
 export function useFormat() {
   const { lang } = useLang();
-  const locale = lang === 'tr' ? 'tr-TR' : 'en-GB';
+  const locale = localeFor(lang, 'en-GB');
   return {
     date: (iso: string) => new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }),
     size: (bytes: number) => {

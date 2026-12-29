@@ -1,383 +1,203 @@
-import { ExtensionCard } from '@/components/extension-card';
-import { QuickStart } from '@/components/quick-start';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link } from 'wouter';
-import { ArrowRight, Check, RotateCcw, Scissors, Shuffle, X } from 'lucide-react';
-import {
-  CHAINS, createAgent, formatAmount, parseAmount, randomAddress, signAction, toHex, verifyAction,
-} from '@/lib/pqa/index';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowRight, ArrowUpRight, Copy, Flame, Plus } from 'lucide-react';
+import { createAgent, parseAmount, randomAddress, signAction } from '@/lib/pqa/index';
 import { Cloth } from '@/components/cloth';
-import { Mua } from '@/components/mua';
-import { Selvedge } from '@/components/shell';
+import { PQA_TOKEN_ADDRESS, fetchBurns, groupDigits, ledgerView } from '@/lib/burns';
 import { useLang, usePageMeta } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
+import { TESTNET } from '@/lib/onchain/account';
 
-const INK = '#320c1c';
-const ROSE = '#f4aebd';
-const PAPER = '#faeff2';
-const TEAL = '#0d6362';
-const SAFFRON = '#f4ac2a';
-const MADDER = '#cc3a19';
+const GenesisPreviews = lazy(() => import('@/components/genesis-previews'));
 
-function makeSample() {
-  const agent = createAgent({
-    name: 'Courier', chain: 'bnb', limit: parseAmount('0.25', 'bnb'), allowedRecipient: randomAddress('bnb'),
-  });
-  return { agent, signed: signAction(agent, { recipient: agent.allowedRecipient, amount: parseAmount('0.12', 'bnb') }) };
-}
-type Sample = ReturnType<typeof makeSample>;
-
-const short = (hex: string) => `${hex.slice(0, 10)}…${hex.slice(-6)}`;
-
-function LiveSignature({ sample, onRenew }: { sample: Sample; onRenew: () => void }) {
-  const { t, num } = useLang();
-  const [broken, setBroken] = useState<number | null>(null);
-  const [hover, setHover] = useState<number | null>(null);
-  const { agent, signed } = sample;
-
-  const valid = useMemo(() => {
-    const signature = signed.signature.slice();
-    if (broken !== null) signature[broken] = signature[broken]! ^ 1;
-    // Judged at signing time, so only the pulled thread can change the result.
-    return verifyAction(agent, { ...signed, signature }, signed.action.deadline - 300).checks[0]!.ok;
-  }, [agent, signed, broken]);
-
-  const readout = broken ?? hover;
-
-  return (
-    <figure className="mx-auto w-full max-w-[34rem] lg:max-w-[min(34rem,calc((100dvh-15rem)*0.8))]">
-      <Cloth
-        bytes={signed.signature}
-        cols={51}
-        broken={broken}
-        onPick={(i) => setBroken(broken === null ? i : null)}
-        onHover={setHover}
-        animate
-        label={t(
-          'A real ML-DSA-65 signature drawn as a woven cloth, one cell for each of its 3,309 bytes',
-          'Dokunmuş kumaş olarak çizilmiş gerçek bir ML-DSA-65 imzası; 3.309 baytın her biri bir ilmek',
-        )}
-      />
-      <figcaption className="mt-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p
-            role="status"
-            data-testid="status-hero-signature"
-            className={cn('flex items-center gap-2 px-3 py-2 font-bold text-paper', valid ? 'bg-teal' : 'bg-madder')}
-          >
-            {valid ? <Check className="size-5" /> : <X className="size-5" />}
-            {valid ? t('Signature valid', 'İmza geçerli') : t('Signature rejected', 'İmza reddedildi')}
-          </p>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              className="btn btn-line !min-h-11 !px-3 text-sm"
-              onClick={() => setBroken(broken === null ? Math.floor(Math.random() * signed.signature.length) : null)}
-              data-testid="button-pull-thread"
-            >
-              {broken === null ? <Scissors className="size-4" /> : <RotateCcw className="size-4" />}
-              {broken === null ? t('Pull a thread', 'Bir ilmek çek') : t('Mend it', 'Onar')}
-            </button>
-            <button
-              type="button"
-              className="btn btn-line !min-h-11 !px-3"
-              onClick={() => { setBroken(null); onRenew(); }}
-              aria-label={t('Sign again with a new key', 'Yeni bir anahtarla yeniden imzala')}
-              title={t('Sign again with a new key', 'Yeni bir anahtarla yeniden imzala')}
-              data-testid="button-new-signature"
-            >
-              <Shuffle className="size-4" />
-            </button>
-          </div>
-        </div>
-        <p className="mt-3 min-h-12 text-[0.95rem] leading-6">
-          {broken !== null
-            ? t(
-              `You flipped a single bit in byte ${num(broken + 1)}. The whole signature stopped working.`,
-              `${num(broken + 1)}. baytta tek bir biti değiştirdin. İmzanın tamamı geçersiz oldu.`,
-            )
-            : readout !== null
-              ? t(
-                `Byte ${num(readout + 1)} of ${num(signed.signature.length)}, value 0x${signed.signature[readout]!.toString(16).padStart(2, '0')}. Click to pull it.`,
-                `${num(signed.signature.length)} bayttan ${num(readout + 1)}. bayt, değeri 0x${signed.signature[readout]!.toString(16).padStart(2, '0')}. Çekmek için tıkla.`,
-              )
-              : t(
-                `A real signature, made in your browser just now. Each cell is one of its ${num(signed.signature.length)} bytes.`,
-                `Az önce tarayıcında üretilen gerçek bir imza. Her hücre, ${num(signed.signature.length)} bayttan biri.`,
-              )}
-        </p>
-      </figcaption>
-    </figure>
-  );
+/** One real signature, only to be woven beside the headline. */
+function heroSignature() {
+  const agent = createAgent({ name: 'Courier', chain: 'bnb', limit: parseAmount('0.25', 'bnb'), allowedRecipient: randomAddress('bnb') });
+  return signAction(agent, { recipient: agent.allowedRecipient, amount: parseAmount('0.12', 'bnb') }).signature;
 }
 
-function QuantumSwitch() {
-  const { t } = useLang();
-  const [quantum, setQuantum] = useState(false);
-  const rows = [
-    {
-      id: 'classic', name: 'ECDSA', use: t('What BNB Chain wallets use today', 'BNB Chain cüzdanlarının bugün kullandığı'),
-      open: quantum,
-    },
-    {
-      id: 'mldsa', name: 'ML-DSA', use: t('What the agents in this project use', 'Bu projedeki ajanların kullandığı'),
-      open: false,
-    },
-  ];
-  return (
-    <div className="border-2 border-paper/70">
-      <div role="group" aria-label={t('Attacker', 'Saldırgan')} className="grid grid-cols-2 border-b-2 border-paper/70">
-        {[false, true].map((q) => (
-          <button
-            key={String(q)}
-            type="button"
-            aria-pressed={quantum === q}
-            onClick={() => setQuantum(q)}
-            data-testid={q ? 'button-attacker-quantum' : 'button-attacker-today'}
-            className={cn('min-h-14 px-3 py-3 font-bold transition-colors sm:px-5', quantum === q ? 'bg-saffron text-ink' : 'hover:bg-paper/10')}
-          >
-            {q ? t('Large quantum computer', 'Büyük kuantum bilgisayar') : t("Today's computers", 'Bugünün bilgisayarları')}
-          </button>
-        ))}
-      </div>
-      {rows.map((r, i) => (
-        <div key={r.id} className={cn('p-5 sm:p-8', i > 0 && 'border-t-2 border-paper/30')}>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-            <h3 className="display text-2xl">{r.name}</h3>
-            <p className="text-sm text-paper/75">{r.use}</p>
-          </div>
-          <div className="mt-6 flex items-center gap-3 text-sm font-semibold sm:text-base">
-            <span className="shrink-0">{t('Public key', 'Açık anahtar')}</span>
-            <span className="relative h-3 flex-1 overflow-hidden" aria-hidden="true">
-              <span className="absolute inset-x-0 top-1/2 border-t-2 border-dotted border-paper/40" />
-              <span
-                className={cn('absolute inset-0 origin-left transition-transform duration-700 ease-out', r.open ? 'bg-madder' : 'bg-teal')}
-                style={{ transform: `scaleX(${r.open ? 1 : 0.16})` }}
-              />
-            </span>
-            <span className="shrink-0">{t('Private key', 'Özel anahtar')}</span>
-          </div>
-          <p className="mt-4 leading-relaxed text-paper/85" aria-live="polite">
-            {r.open
-              ? t("Shor's algorithm finds the private key. The attacker can now sign as you.", 'Shor algoritması özel anahtarı bulur. Saldırgan artık senin adına imza atabilir.')
-              : quantum
-                ? t('No efficient attack is known, for quantum or ordinary computers.', 'Kuantum veya klasik bilgisayarlar için bilinen verimli bir saldırı yok.')
-                : t('Working backwards is out of reach.', 'Geriye doğru hesaplamak pratikte mümkün değil.')}
-          </p>
-        </div>
-      ))}
-    </div>
-  );
-}
+const h2 = 'display text-3xl sm:text-5xl';
 
 export default function Home() {
-  const { t, pick, num } = useLang();
-  const [sample, setSample] = useState(makeSample);
-  const { agent, signed } = sample;
+  const { t, lang } = useLang();
+  const [signature] = useState(heroSignature);
+  const [copied, setCopied] = useState(false);
+  const burns = useQuery({ queryKey: ['pqa-burns'], queryFn: fetchBurns, retry: 1 });
+  const view = burns.data ?? ledgerView();
+  const fromChain = view.source === 'live' && !burns.isError;
 
   usePageMeta(
-    t('Post-Quantum Agents: quantum-resistant signatures for crypto agents', 'Post-Quantum Agents: kripto ajanları için kuantuma dayanıklı imzalar'),
+    t('Post-Quantum Agents — A safer wallet for you and your AI agents on BNB Chain', 'Post-Quantum Agents — BNB Chain’de sen ve AI ajanların için daha güvenli bir cüzdan', 'Post-Quantum Agents — BNB Chain 上为你和 AI 代理打造的更安全钱包'),
     t(
-      'An open-source project showing how autonomous crypto agents can authorise every action with quantum-resistant ML-DSA signatures. Try real signing in your browser.',
-      'Otonom kripto ajanlarının her işlemi kuantuma dayanıklı ML-DSA imzalarıyla nasıl yetkilendirebileceğini gösteren açık kaynaklı proje. Gerçek imzalamayı tarayıcında dene.',
+      'Set spending limits for you and your AI agents, with security designed to resist future quantum computers. Try it free on the BNB Chain test network. Unaudited.',
+      'Sen ve AI ajanların için harcama limitleri koy; güvenlik, geleceğin kuantum bilgisayarlarına dayanacak şekilde tasarlandı. BNB Chain test ağında ücretsiz dene. Denetlenmedi.',
+      '为你和 AI 代理设置支出限额，安全设计旨在抵御未来的量子计算机。可在 BNB Chain 测试网络免费体验。未经审计。',
     ),
   );
 
-  const steps = [
+  const createWallet = t('Create a secure wallet', 'Güvenli cüzdan oluştur', '创建安全钱包');
+
+  const risks = [
     {
-      title: t('The agent holds a key', 'Ajanın bir anahtarı var'),
-      body: t('You create an agent and set its rules: how much it may spend per action, and who it may pay. It gets its own post-quantum key.', 'Bir ajan oluşturur ve kurallarını belirlersin: işlem başına ne kadar harcayabilir, kime ödeme yapabilir. Ajan kendi post-quantum anahtarını alır.'),
-      proof: [[t('Public key', 'Açık anahtar'), short(toHex(agent.publicKey))], [t('Limit', 'Limit'), `${formatAmount(agent.limit, 'bnb')} BNB`]],
+      title: t('Today’s risk', 'Bugünün riski', '当下的风险'),
+      body: t(
+        'A stolen wallet key or a malicious token approval can drain funds in seconds. Spending limits and a separate cold key limit what a thief can take, even if an everyday key leaks.',
+        'Çalınan bir cüzdan anahtarı ya da kötü niyetli bir token onayı parayı saniyeler içinde boşaltabilir. Harcama limitleri ve ayrı bir soğuk anahtar, günlük anahtarın sızsa bile hırsızın alabileceklerini sınırlar.',
+        '钱包密钥被盗或恶意代币授权，都可能在几秒内掏空资金。即使日常使用的密钥泄露，支出限额和独立的冷密钥也能限制窃贼可转走的资金。',
+      ),
     },
     {
-      title: t('It signs what it wants to do', 'Yapmak istediğini imzalar'),
-      body: t('The agent writes down one exact intent and signs it. The signature fits that intent and nothing else.', 'Ajan tek ve kesin bir niyet yazar ve imzalar. İmza yalnızca o niyete uyar, başka hiçbir şeye uymaz.'),
-      proof: [[t('Intent', 'Niyet'), t(`Send ${formatAmount(signed.action.amount, 'bnb')} BNB`, `${formatAmount(signed.action.amount, 'bnb')} BNB gönder`)], [t('Signature', 'İmza'), short(toHex(signed.signature))]],
-    },
-    {
-      title: t('A verifier checks it', 'Doğrulayıcı kontrol eder'),
-      body: t('First the signature, then the rules. A stolen session or a confused model still has to pass both.', 'Önce imza, sonra kurallar. Ele geçirilmiş bir oturum da şaşırmış bir model de ikisinden birden geçmek zorundadır.'),
-      proof: [[t('Checks', 'Kontroller'), t('signature, chain, replay, deadline, limit, recipient', 'imza, zincir, tekrar, süre, limit, alıcı')]],
-    },
-    {
-      title: t('It executes, or it stops', 'Gerçekleşir ya da durur'),
-      body: t('If every check passes, the action is accepted and its number is used up. If one fails, nothing moves.', 'Bütün kontroller geçerse işlem kabul edilir ve sıra numarası bir daha kullanılamaz. Biri bile başarısız olursa hiçbir şey hareket etmez.'),
-      proof: [],
+      title: t('Tomorrow’s risk', 'Yarının riski', '未来的风险'),
+      body: t(
+        'Future quantum computers could break today’s wallet signatures (ECDSA). Post-quantum signatures (ML-DSA / SLH-DSA) prepare your wallet ahead of time.',
+        'Geleceğin kuantum bilgisayarları bugünün cüzdan imzalarını (ECDSA) kırabilir. Post-quantum imzalar (ML-DSA / SLH-DSA) cüzdanını önceden hazırlar.',
+        '未来的量子计算机可能破解当今的钱包签名（ECDSA）。后量子签名（ML-DSA / SLH-DSA）可让你的钱包提前做好准备。',
+      ),
     },
   ];
 
-  const attacks = [
-    t('Change the amount', 'Tutarı değiştir'),
-    t('Redirect the money', 'Parayı başkasına yönlendir'),
-    t('Forge the key', 'Sahte anahtar kullan'),
-    t('Send it twice', 'İki kez gönder'),
-    t('Use an old signature', 'Eski imzayı kullan'),
-    t('Overspend', 'Limiti aş'),
+  const features = [
+    { href: '/wallet', title: t('Secure Wallet', 'Güvenli Cüzdan', '安全钱包'), body: t('Set spending limits, protect assets with post-quantum keys, and recover access.', 'Harcama limitleri koy, varlıklarını post-quantum anahtarlarla koru ve erişimini kurtar.', '设置支出限额，使用后量子密钥保护资产，并恢复访问权限。') },
+    { href: '/agent', title: t('AI Agents', 'AI Ajanlar', 'AI 代理'), body: t('Let an AI agent pay automatically, only within rules and budgets you set.', 'AI ajanın yalnızca senin koyduğun kurallar ve bütçeler içinde otomatik ödeme yapsın.', '让 AI 代理自动付款，但仅限于你设定的规则和预算范围内。') },
+    { href: '/nft', title: t('NFTs', 'NFT’ler', 'NFT'), body: t('Collectibles that can be locked behind an extra post-quantum security key.', 'Ek bir post-quantum güvenlik anahtarıyla kilitlenebilen koleksiyon parçaları.', '可通过额外的后量子安全密钥锁定的收藏品。'), note: t('On BSC testnet. Minting through the website is not open yet.', 'BSC testnet’te. Web sitesi üzerinden basım henüz açık değil.', '已部署到 BSC 测试网，网站铸造功能尚未开放。') },
+    { href: '/launchpad', title: 'Launchpad', body: t('Create and trade test tokens on BNB testnet.', 'BNB testnet’te test tokenı oluştur ve al-sat yap.', '在 BNB 测试网上创建并交易测试代币。') },
+  ];
+
+  const faq = [
+    [t('Is this on mainnet?', 'Bu mainnet’te mi?', '这是在主网上吗？'), t('Not yet. The wallet and agents run on BSC Testnet while BNB Chain prepares post-quantum precompile support. Try them free with test funds.', 'Henüz değil. BNB Chain post-quantum precompile desteğini hazırlarken cüzdan ve ajanlar BSC Testnet’te çalışıyor. Test fonlarıyla ücretsiz dene.', '还没有。钱包和代理目前运行在 BSC 测试网上，BNB Chain 正在准备后量子预编译支持。可使用测试资金免费体验。')],
+    [t('Is it audited?', 'Denetlendi mi?', '经过审计了吗？'), t('No. It is open source and tested on testnet, but it has not been formally audited for mainnet funds.', 'Hayır. Açık kaynaklı ve testnet’te test edildi, ancak mainnet fonları için resmi bir denetimden geçmedi.', '没有。项目已开源并在测试网上测试，但尚未针对主网资金进行正式审计。')],
+    [t('Do I need $PQA to use it?', 'Kullanmak için $PQA gerekiyor mu?', '使用时需要持有 $PQA 吗？'), t('No product requires holding $PQA today. $PQA is the community token, with burns you can check on chain and fee buybacks that are planned.', 'Bugün hiçbir ürün $PQA tutmayı gerektirmiyor. $PQA topluluk tokenıdır; yakımlarını zincirde kontrol edebilirsin, ücretlerden geri alım ise planlanıyor.', '目前没有任何产品要求持有 $PQA。$PQA 是社区代币，链上可查销毁记录，手续费回购则仍在计划中。')],
+    [t('What does post-quantum mean?', 'Post-quantum ne demek?', '后量子是什么意思？'), t('Cryptography designed to stay secure even against future quantum computers that could break standard ECDSA wallet signatures.', 'Standart ECDSA cüzdan imzalarını kırabilecek gelecekteki kuantum bilgisayarlara karşı bile güvenli kalacak şekilde tasarlanmış kriptografi.', '一种旨在抵御未来量子计算机的密码学；这类计算机可能破解标准 ECDSA 钱包签名。')],
   ];
 
   return (
     <>
-      <section className="bg-rose">
-        <div className="wrap grid items-center gap-12 py-10 lg:min-h-[calc(100dvh-6rem)] lg:grid-cols-[1.15fr_1fr] lg:gap-16 lg:py-10">
+      <section className="border-b-2 border-ink bg-rose" data-testid="section-hero">
+        <div className="wrap grid items-center gap-10 py-10 md:grid-cols-[1.5fr_1fr] lg:py-16">
           <div>
-            <h1 className="display text-[clamp(2.9rem,7.2vw,6.75rem)]">
-              {t('Signatures woven not to unravel.', 'Çözülmesin diye dokunmuş imzalar.')}
-            </h1>
-            <p className="mt-7 max-w-[52ch] text-lg leading-relaxed sm:text-xl">
+            <h1 className="display text-[clamp(2.4rem,5.6vw,4.75rem)]">{t('A safer wallet for you and your AI agents.', 'Sen ve AI ajanların için daha güvenli bir cüzdan.', '为你和你的 AI 代理打造的更安全钱包。')}</h1>
+            <p className="mt-5 max-w-[54ch] text-lg leading-relaxed">
               {t(
-                'Crypto agents move money without asking you each time. This open-source project shows how they can sign every action with ML-DSA, a signature designed to withstand quantum computers, on BNB Chain.',
-                'Kripto ajanları parayı her seferinde sana sormadan hareket ettirir. Bu açık kaynaklı proje, ajanların BNB Chain üzerindeki her işlemi, kuantum bilgisayarlara dayanacak şekilde tasarlanmış ML-DSA ile nasıl imzalayabileceğini gösterir.',
+                'Set spending limits, protect your NFTs, and use security designed to resist future quantum computers. Try it free on BNB Chain’s test network.',
+                'Harcama limitleri koy, NFT’lerini koru ve geleceğin kuantum bilgisayarlarına dayanıklı güvenliği kullan. BNB Chain test ağında ücretsiz dene.',
+                '设置支出限额，保护你的 NFT，并使用旨在抵御未来量子计算机的安全技术。在 BNB Chain 测试网上免费体验。',
               )}
             </p>
-            <div className="mt-9 flex flex-wrap gap-3">
-              <Link href="/agent" className="btn btn-ink" data-testid="link-hero-agent">
-                {t('Create your agent', 'Ajanını oluştur')} <ArrowRight className="size-5" />
-              </Link>
-              <Link href="/lab" className="btn btn-line" data-testid="link-hero-lab">
-                {t('Open the agent lab', 'Ajan laboratuvarını aç')}
-              </Link>
-              <Link href="/how" className="btn btn-line" data-testid="link-hero-how">
-                {t('Read how it works', 'Nasıl çalıştığını oku')}
-              </Link>
+            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2">
+              <Link href="/wallet" className="btn btn-ink" data-testid="link-hero-wallet">{createWallet} <ArrowRight className="size-5" aria-hidden="true" /></Link>
+              <Link href="/check" className="link inline-flex min-h-11 items-center" data-testid="link-hero-check">{t('Check my wallet for free', 'Cüzdanımı ücretsiz kontrol et', '免费检查我的钱包')}</Link>
             </div>
-          </div>
-          <LiveSignature sample={sample} onRenew={() => setSample(makeSample())} />
-        </div>
-      </section>
-      <section className="border-y-2 border-ink bg-paper" data-testid="section-early-adopter">
-        <div className="wrap flex flex-wrap items-center justify-between gap-4 py-6">
-          <div className="max-w-[62ch]">
-            <h2 className="display text-2xl sm:text-3xl">{t('PQ Safe Early Adopter list', 'PQ Safe Erken Kullanıcı listesi')}</h2>
-            <p className="mt-2">{t('Create a PQ Safe wallet on BSC Testnet, sign with its ML-DSA key and get your number for a possible future reward. Nothing is promised.', 'BSC Testnet’te PQ Safe cüzdanı oluştur, ML-DSA anahtarınla imzala ve gelecekteki olası bir ödül için sıra numaranı al. Bir vaat değildir.')}</p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <Link href="/wallet" className="btn btn-line">{t('1 · Create PQ Safe', '1 · PQ Safe oluştur')}</Link>
-            <Link href="/profile" className="btn btn-ink" data-testid="link-join-rewards">{t('2 · Join the list', '2 · Listeye katıl')}<ArrowRight className="size-4" aria-hidden="true" /></Link>
-          </div>
-        </div>
-      </section>
-      <QuickStart />
-      <div className="wrap py-10"><ExtensionCard /></div>
-      <section className="border-t-2 border-ink bg-paper">
-        <div className="wrap grid items-center gap-8 py-12 md:grid-cols-[auto_1fr] lg:gap-16 lg:py-16">
-          <Mua className="w-40 justify-self-center lg:w-60" />
-          <div>
-            <h2 className="display text-4xl sm:text-5xl">{t('Meet Mua. Share a vault.', 'Mua ile tanış. Kasayı paylaş.')}</h2>
-            <p className="mt-5 max-w-[52ch] text-lg leading-relaxed">
-              {t(
-                'Invite your friends or team. A payment leaves the vault only when enough of you sign it with post-quantum keys, and a private vault keeps the amount encrypted. Try it on BSC testnet.',
-                'Arkadaşlarını ya da ekibini davet et. Ödeme kasadan ancak yeterince kişi post-quantum anahtarla imzalayınca çıkar; gizli kasada tutar şifreli kalır. BSC testnetinde dene.',
-              )}
+            <p className="mt-4 flex items-center gap-2 text-sm font-bold" data-testid="text-hero-status">
+              <span className="size-2.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />
+              {t('Available now on BNB testnet — try it with free test funds.', 'Şu an BNB testnet’te yayında — ücretsiz test fonlarıyla dene.', '现已在 BNB 测试网上开放——可使用免费测试资金体验。')}
             </p>
-            <Link href="/mua" className="btn btn-ink mt-7" data-testid="link-home-mua">{t('Start a shared vault', 'Ortak kasa aç')} <ArrowRight className="size-5" /></Link>
+          </div>
+          <div className="mx-auto hidden w-full max-w-[20rem] md:block">
+            <Cloth bytes={signature} cols={51} animate label={t('A real ML-DSA-65 signature drawn as a woven cloth', 'Dokuma kumaş olarak çizilmiş gerçek bir ML-DSA-65 imzası', '以编织布料形式呈现的真实 ML-DSA-65 签名')} />
           </div>
         </div>
       </section>
-      <Selvedge from={PAPER} to={INK} thread={MADDER} />
 
-      <section className="bg-ink text-paper">
-        <div className="wrap grid gap-12 py-20 lg:grid-cols-[1fr_1.1fr] lg:gap-20 lg:py-32">
-          <div>
-            <h2 className="display text-4xl sm:text-6xl">
-              {t("Today's signatures have a known way in.", 'Bugünün imzalarına girmenin yolu biliniyor.')}
-            </h2>
-            <div className="mt-8 max-w-[56ch] space-y-5 text-lg leading-relaxed text-paper/85">
-              <p>
-                {t(
-                  'A wallet shows the world a public key and hides a private one. The two are linked by maths, and the private key stays safe only because ordinary computers cannot work backwards.',
-                  'Bir cüzdan açık anahtarını herkese gösterir, özel anahtarını saklar. İkisi matematikle birbirine bağlıdır. Özel anahtar yalnızca sıradan bilgisayarlar geriye doğru hesap yapamadığı için güvendedir.',
-                )}
-              </p>
-              <p>
-                {t(
-                  'In 1994 Peter Shor showed that a large enough quantum computer could. No machine that size exists yet. Replacing the locks takes years, so the work starts before the machine does.',
-                  "Peter Shor 1994'te, yeterince büyük bir kuantum bilgisayarın bunu yapabileceğini gösterdi. O büyüklükte bir makine henüz yok. Ama kilitleri değiştirmek yıllar sürer, bu yüzden işe makine gelmeden başlamak gerekir.",
-                )}
-              </p>
+      <section className="wrap py-10 lg:py-16" data-testid="section-why">
+        <h2 className={h2}>{t('Why it matters', 'Neden önemli', '为何重要')}</h2>
+        <div className="mt-6 grid gap-4 md:grid-cols-2">
+          {risks.map((r) => (
+            <div key={r.title} className="border-2 border-ink bg-card p-5">
+              <h3 className="display text-2xl">{r.title}</h3>
+              <p className="mt-2 leading-relaxed">{r.body}</p>
             </div>
-          </div>
-          <QuantumSwitch />
+          ))}
         </div>
       </section>
-      <Selvedge from={INK} to={PAPER} thread={SAFFRON} />
 
-      <section className="wrap py-20 lg:py-32">
-        <h2 className="display max-w-[18ch] text-4xl sm:text-6xl">
-          {t('Four steps between an idea and your money.', 'Bir fikirle paran arasında dört adım.')}
-        </h2>
-        <ol className="mt-14 lg:mt-20">
-          {steps.map((s, i) => (
-            <li key={s.title} className="relative grid gap-x-10 gap-y-4 border-t-2 border-ink py-8 pl-14 md:grid-cols-[1fr_1.2fr] md:pl-24 lg:grid-cols-[1fr_1.1fr_1fr] lg:py-10">
-              <span className="display absolute left-0 top-8 text-4xl text-madder lg:top-10 lg:text-5xl" aria-hidden="true">{i + 1}</span>
-              <h3 className="display text-2xl lg:text-3xl">{s.title}</h3>
-              <p className="max-w-[48ch] text-lg leading-relaxed">{s.body}</p>
-              {s.proof.length > 0 ? (
-                <dl className="space-y-3 md:col-start-2 lg:col-start-auto">
-                  {s.proof.map(([k, v]) => (
-                    <div key={k}>
-                      <dt className="text-sm font-semibold text-muted-foreground">{k}</dt>
-                      <dd className="mono mt-0.5 break-words text-[0.82rem] leading-relaxed">{v}</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <div className="flex flex-wrap items-start gap-2 font-bold text-paper md:col-start-2 lg:col-start-auto">
-                  <span className="flex items-center gap-2 bg-teal px-3 py-2"><Check className="size-5" />{t('Accepted', 'Kabul edildi')}</span>
-                  <span className="flex items-center gap-2 bg-madder px-3 py-2"><X className="size-5" />{t('Rejected', 'Reddedildi')}</span>
-                </div>
-              )}
+      <section className="border-y-2 border-ink bg-ink text-paper" data-testid="section-features">
+        <div className="wrap py-10 lg:py-16">
+          <h2 className={h2}>{t('What you can do', 'Neler yapabilirsin', '你可以做什么')}</h2>
+          <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {features.map((f) => (
+              <li key={f.href}>
+                <Link href={f.href} className="flex h-full flex-col gap-2 border-2 border-paper bg-paper p-4 text-ink hover:bg-rose" data-testid={`link-feature-${f.href.slice(1)}`}>
+                  <h3 className="display flex items-center justify-between gap-2 text-2xl">{f.title}<ArrowRight className="size-5 shrink-0" aria-hidden="true" /></h3>
+                  <p className="leading-relaxed">{f.body}</p>
+                  {f.note && <p className="text-sm font-bold">{f.note}</p>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="wrap py-10 lg:py-16" data-testid="section-steps">
+        <h2 className={h2}>{t('Start in 3 steps', '3 adımda başla', '3 步开始使用')}</h2>
+        <ol className="mt-6 grid gap-4 md:grid-cols-3">
+          {[
+            { title: t('Get free test BNB', 'Ücretsiz test BNB’si al', '获取免费测试 BNB'), action: <a className="btn btn-line mt-auto" href={TESTNET.faucet} target="_blank" rel="noopener noreferrer" data-testid="link-step-faucet">{t('Get test BNB', 'Test BNB’si al', '领取测试 BNB')} <ArrowUpRight className="size-4" aria-hidden="true" /></a> },
+            { title: t('Create your PQ Safe Wallet', 'PQ Safe Wallet’ını oluştur', '创建你的 PQ Safe Wallet'), action: <Link className="btn btn-line mt-auto" href="/wallet" data-testid="link-step-wallet">{t('Create PQ Safe Wallet', 'PQ Safe Wallet oluştur', '创建 PQ Safe Wallet')}</Link> },
+            { title: t('Make your first transfer and verify it', 'İlk transferini yap ve doğrula', '进行首次转账并验证'), action: <Link className="btn btn-line mt-auto" href="/verify" data-testid="link-step-verify">{t('Verify a transfer', 'Bir transferi doğrula', '验证一笔转账')}</Link> },
+          ].map((s, i) => (
+            <li key={s.title} className="flex flex-col gap-3 border-2 border-ink bg-card p-4">
+              <span className="display grid size-10 place-items-center bg-madder text-xl text-paper" aria-hidden="true">{i + 1}</span>
+              <h3 className="display text-xl">{s.title}</h3>
+              {s.action}
             </li>
           ))}
         </ol>
       </section>
 
-      <section className="grid bg-teal text-paper lg:grid-cols-2">
-        <img
-          src={`${import.meta.env.BASE_URL}images/pulled-thread.jpg`}
-          alt={t('A woven cloth with one saffron thread pulled loose', 'Safran rengi bir ipi çekilmiş dokuma kumaş')}
-          loading="lazy"
-          className="aspect-[4/3] w-full bg-madder object-cover lg:aspect-auto lg:h-full lg:min-h-[44rem]"
-        />
-        <div className="px-5 py-16 sm:px-10 lg:px-16 lg:py-24">
-          <h2 className="display text-4xl sm:text-6xl">{t('Now try to rob it.', 'Şimdi onu soymayı dene.')}</h2>
-          <p className="mt-6 max-w-[46ch] text-lg leading-relaxed text-paper/90">
-            {t('The lab has six ways to cheat an agent. Run each one and see exactly which check stops it.', 'Laboratuvarda bir ajanı kandırmanın altı yolu var. Her birini çalıştır, hangi kontrolün durdurduğunu gör.')}
-          </p>
-          <ul className="mt-10 border-t-2 border-paper/40">
-            {attacks.map((a) => (
-              <li key={a} className="display border-b-2 border-paper/40 py-3 text-2xl sm:text-3xl">{a}</li>
-            ))}
-          </ul>
-          <Link href="/lab" className="btn mt-10 !border-saffron bg-saffron text-ink hover:!border-paper hover:bg-paper" data-testid="link-attacks-lab">
-            {t('Attack an agent', 'Bir ajana saldır')} <ArrowRight className="size-5" />
-          </Link>
+      <section className="border-y-2 border-ink bg-rose" data-testid="section-pqa">
+        <div className="wrap grid gap-8 py-10 lg:grid-cols-2 lg:py-16">
+          <div className="min-w-0">
+            <h2 className={h2}>$PQA</h2>
+            <div className="mt-5 border-2 border-ink bg-ink p-4 text-paper">
+              <p className="flex items-center gap-2 text-sm font-bold"><Flame className="size-4 text-rose" aria-hidden="true" />{t('Live now: burned on chain', 'Şu an yayında: zincirde yakılan', '现已上线：链上已销毁')}</p>
+              <p className="mono mt-1 break-all text-3xl font-bold sm:text-4xl" data-testid="text-home-burned">{burns.isPending ? '…' : groupDigits(view.burned, lang)}</p>
+              <p className="mt-1 text-xs text-paper/80">
+                {fromChain
+                  ? t('Read from BSC Mainnet: completed burns.', 'BSC Mainnet’ten okundu: tamamlanmış yakımlar.', '从 BSC 主网读取：已完成的销毁。')
+                  : t('Completed burns. The chain has not answered just now, so this may be out of date.', 'Tamamlanmış yakımlar. Zincir şu an yanıt vermedi; rakam güncel olmayabilir.', '已完成的销毁。链刚才没有响应，因此数据可能不是最新的。')}
+              </p>
+            </div>
+            <p className="mt-3 border-2 border-dashed border-ink p-3 text-sm">
+              <strong>{t('On BSC testnet: ', 'BSC testnet’te: ', 'BSC 测试网：')}</strong>
+              {t('a splitter contract for automated protocol buyback and burn is deployed. It is not on mainnet and has not been audited.', 'protokol gelirinden otomatik geri alım ve yakım yapan bir dağıtıcı sözleşme dağıtıldı. Mainnet’te değil ve denetimden geçmedi.', '用于协议自动回购和销毁的拆分合约已部署。尚未上主网，未经审计。')}
+            </p>
+            <p className="mt-3 text-sm font-bold">{t('Contract address (BNB Smart Chain)', 'Sözleşme adresi (BNB Smart Chain)', '合约地址（BNB Smart Chain）')}</p>
+            <p className="mono select-all break-all text-xs" data-testid="text-home-ca">{PQA_TOKEN_ADDRESS}</p>
+            <div className="flex flex-wrap items-center gap-x-5">
+              <button type="button" className="link inline-flex min-h-11 items-center gap-1 text-sm" onClick={() => void navigator.clipboard.writeText(PQA_TOKEN_ADDRESS).then(() => setCopied(true), () => {})} data-testid="button-home-copy-ca">
+                <Copy className="size-4" aria-hidden="true" /><span aria-live="polite">{copied ? t('Copied', 'Kopyalandı', '已复制') : t('Copy', 'Kopyala', '复制')}</span>
+              </button>
+              <Link href="/burns" className="link inline-flex min-h-11 items-center text-sm" data-testid="link-home-burns">{t('See every burn', 'Tüm yakımları gör', '查看所有销毁记录')}</Link>
+            </div>
+          </div>
+          <div className="min-w-0">
+            <h2 className="display text-2xl sm:text-3xl">{t('Genesis 30', 'Genesis 30', 'Genesis 30')}</h2>
+            <p className="mb-4 mt-2 leading-relaxed">
+              {t(
+                '30 editions, planned to be airdropped to 30 randomly chosen $PQA holders. The contract is on BSC testnet, but none has been minted and minting is not open yet. These are previews.',
+                '30 parçanın rastgele seçilen 30 $PQA sahibine airdrop edilmesi planlanıyor. Sözleşme BSC testnet’te, ancak henüz hiçbiri basılmadı ve basım açık değil. Bunlar önizleme.',
+                '计划将 30 枚 NFT 空投给随机选出的 30 位 $PQA 持有者。合约已部署到 BSC 测试网，但尚未铸造任何 NFT，铸造也未开放。这些只是预览。',
+              )}
+            </p>
+            <Suspense fallback={<p role="status">{t('Loading previews…', 'Önizlemeler yükleniyor…', '正在加载预览…')}</p>}><GenesisPreviews /></Suspense>
+            <Link href="/nft" className="btn btn-line mt-4" data-testid="link-home-nft">{t('See the collection', 'Koleksiyonu gör', '查看收藏集')} <ArrowRight className="size-4" aria-hidden="true" /></Link>
+          </div>
         </div>
       </section>
 
-      <section className="bg-rose">
-        <Selvedge from={TEAL} to={ROSE} thread={INK} />
-        <div className="wrap py-20 lg:py-28">
-          <h2 className="display max-w-[18ch] text-4xl sm:text-6xl">
-            {t('Already running on BSC testnet.', 'BSC testnetinde şimdiden çalışıyor.')}
-          </h2>
-          <ul className="mt-12 grid gap-4 md:grid-cols-3">
-            {[
-              ['ML-DSA-65', t(`${num(CHAINS.bnb.signatureBytes)}-byte signatures, checked on-chain at 0x71`, `${num(CHAINS.bnb.signatureBytes)} baytlık imzalar, zincir üstünde 0x71’de kontrol edilir`)],
-              [num(234610), t('gas used by our first signed transfer', 'ilk imzalı transferimizin harcadığı gas')],
-              [t('Testnet', 'Testnet'), pick(CHAINS.bnb.readinessLabel) + t('. BSC mainnet has no verifier yet.', '. BSC mainnet’te henüz doğrulayıcı yok.')],
-            ].map(([k, v]) => (
-              <li key={v} className="border-2 border-ink bg-card p-6">
-                <p className="display text-4xl">{k}</p>
-                <p className="mt-3 leading-relaxed">{v}</p>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-10 flex flex-wrap gap-3">
-            <Link href="/agent" className="btn btn-ink" data-testid="link-home-agent">{t('Create your agent', 'Ajanını oluştur')} <ArrowRight className="size-5" /></Link>
-            <Link href="/chains" className="btn btn-line" data-testid="link-home-chains">{t('BNB Chain details', 'BNB Chain ayrıntıları')}</Link>
-          </div>
+      <section className="wrap py-10 lg:py-16" data-testid="section-faq">
+        <h2 className={h2}>{t('Questions', 'Sorular', '常见问题')}</h2>
+        <div className="mt-6 border-t-2 border-ink">
+          {faq.map(([q, a], i) => (
+            <details key={q} className="group border-b-2 border-ink">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-bold [&::-webkit-details-marker]:hidden" data-testid={`button-faq-${i + 1}`}>
+                {q}<Plus className="size-5 shrink-0 group-open:rotate-45" aria-hidden="true" />
+              </summary>
+              <p className="max-w-[70ch] pb-4 leading-relaxed">{a}</p>
+            </details>
+          ))}
         </div>
-        <Selvedge from={ROSE} to={INK} thread={SAFFRON} />
+        <Link href="/wallet" className="btn btn-ink mt-8" data-testid="link-final-wallet">{createWallet} <ArrowRight className="size-5" aria-hidden="true" /></Link>
       </section>
     </>
   );

@@ -25,6 +25,17 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  CreateDeveloperWebhook201,
+  DeleteDeveloperWebhook200,
+  DeveloperAdminKeyInput,
+  DeveloperError,
+  DeveloperKey,
+  DeveloperKeyInput,
+  DeveloperRelayResult,
+  DeveloperStatus,
+  DeveloperWebhookInput,
+  GetDeveloperUsage200,
+  GetDeveloperWalletStatus200,
   HealthStatus,
   HubChallenge,
   HubError,
@@ -39,6 +50,10 @@ import type {
   HubUpload,
   HubUploadInput,
   LaunchProposal,
+  ListDeveloperEvents200,
+  ListDeveloperEventsParams,
+  ListDeveloperTiers200,
+  ListDeveloperWebhooks200,
   MuaApprovalInput,
   MuaCircle,
   MuaCircleInput,
@@ -2257,5 +2272,978 @@ export const useSetMuaTransaction = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getSetMuaTransactionMutationOptions(options), queryClient);
+    }
+
+export const getGetDeveloperStatusUrl = () => {
+
+
+
+
+  return `/api/v1/status`
+}
+
+/**
+ * @summary Whether the developer API is on, and for which chain
+ */
+export const getDeveloperStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<DeveloperStatus> => {
+
+  return customFetch<DeveloperStatus>(getGetDeveloperStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDeveloperStatusQueryKey = () => {
+    return [
+    `/api/v1/status`
+    ] as const;
+    }
+
+
+export const getGetDeveloperStatusQueryOptions = <TData = Awaited<ReturnType<typeof getDeveloperStatus>>, TError = ErrorType<DeveloperError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDeveloperStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDeveloperStatus>>> = ({ signal }) => getDeveloperStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDeveloperStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDeveloperStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getDeveloperStatus>>>
+export type GetDeveloperStatusQueryError = ErrorType<DeveloperError>
+
+
+/** @summary Whether the developer API is on, and for which chain */
+export function useGetDeveloperStatus<TData = Awaited<ReturnType<typeof getDeveloperStatus>>, TError = ErrorType<DeveloperError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDeveloperStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getDeveloperStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Whether the developer API is on, and for which chain */
+export function useGetDeveloperStatus<TData = Awaited<ReturnType<typeof getDeveloperStatus>>, TError = ErrorType<DeveloperError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDeveloperStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getDeveloperStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Whether the developer API is on, and for which chain */
+export function useGetDeveloperStatus<TData = Awaited<ReturnType<typeof getDeveloperStatus>>, TError = ErrorType<DeveloperError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Whether the developer API is on, and for which chain */
+export function useGetDeveloperStatus<TData = Awaited<ReturnType<typeof getDeveloperStatus>>, TError = ErrorType<DeveloperError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDeveloperStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListDeveloperTiersUrl = () => {
+
+
+
+
+  return `/api/v1/tiers`
+}
+
+/**
+ * @summary Plan tiers; paid pricing is to be announced
+ */
+export const listDeveloperTiers = async ( options?: Parameters<typeof customFetch>[1]): Promise<ListDeveloperTiers200> => {
+
+  return customFetch<ListDeveloperTiers200>(getListDeveloperTiersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDeveloperTiersQueryKey = () => {
+    return [
+    `/api/v1/tiers`
+    ] as const;
+    }
+
+
+export const getListDeveloperTiersQueryOptions = <TData = Awaited<ReturnType<typeof listDeveloperTiers>>, TError = ErrorType<DeveloperError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperTiers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDeveloperTiersQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDeveloperTiers>>> = ({ signal }) => listDeveloperTiers({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDeveloperTiers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListDeveloperTiersQueryResult = NonNullable<Awaited<ReturnType<typeof listDeveloperTiers>>>
+export type ListDeveloperTiersQueryError = ErrorType<DeveloperError>
+
+
+/** @summary Plan tiers; paid pricing is to be announced */
+export function useListDeveloperTiers<TData = Awaited<ReturnType<typeof listDeveloperTiers>>, TError = ErrorType<DeveloperError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperTiers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDeveloperTiers>>,
+          TError,
+          Awaited<ReturnType<typeof listDeveloperTiers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Plan tiers; paid pricing is to be announced */
+export function useListDeveloperTiers<TData = Awaited<ReturnType<typeof listDeveloperTiers>>, TError = ErrorType<DeveloperError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperTiers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDeveloperTiers>>,
+          TError,
+          Awaited<ReturnType<typeof listDeveloperTiers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Plan tiers; paid pricing is to be announced */
+export function useListDeveloperTiers<TData = Awaited<ReturnType<typeof listDeveloperTiers>>, TError = ErrorType<DeveloperError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperTiers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Plan tiers; paid pricing is to be announced */
+export function useListDeveloperTiers<TData = Awaited<ReturnType<typeof listDeveloperTiers>>, TError = ErrorType<DeveloperError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperTiers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListDeveloperTiersQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateDeveloperKeyUrl = () => {
+
+
+
+
+  return `/api/v1/keys`
+}
+
+/**
+ * @summary Self-service testnet free key (3 per address per day), shown once
+ */
+export const createDeveloperKey = async (developerKeyInput: DeveloperKeyInput, options?: Parameters<typeof customFetch>[1]): Promise<DeveloperKey> => {
+
+  return customFetch<DeveloperKey>(getCreateDeveloperKeyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(developerKeyInput)
+  }
+);}
+
+
+
+
+
+export const getCreateDeveloperKeyMutationKey = () => ['createDeveloperKey'] as const;
+
+export const getCreateDeveloperKeyMutationOptions = <TError = ErrorType<DeveloperError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDeveloperKey>>, TError,CreateDeveloperKeyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createDeveloperKey>>, TError,CreateDeveloperKeyMutationVariables, TContext> => {
+
+const mutationKey = getCreateDeveloperKeyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createDeveloperKey>>, CreateDeveloperKeyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createDeveloperKey(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateDeveloperKeyMutationResult = NonNullable<Awaited<ReturnType<typeof createDeveloperKey>>>
+    export type CreateDeveloperKeyMutationBody = BodyType<DeveloperKeyInput>
+    export type CreateDeveloperKeyMutationError = ErrorType<DeveloperError>
+    export type CreateDeveloperKeyMutationVariables = {data: BodyType<DeveloperKeyInput>}
+
+    /** @summary Self-service testnet free key (3 per address per day), shown once */
+export const useCreateDeveloperKey = <TError = ErrorType<DeveloperError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDeveloperKey>>, TError,CreateDeveloperKeyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createDeveloperKey>>,
+        TError,
+        CreateDeveloperKeyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateDeveloperKeyMutationOptions(options), queryClient);
+    }
+
+export const getCreateDeveloperKeyAsAdminUrl = () => {
+
+
+
+
+  return `/api/v1/admin/keys`
+}
+
+/**
+ * @summary Create a key of either plan with DEVELOPER_API_ADMIN_SECRET
+ */
+export const createDeveloperKeyAsAdmin = async (developerAdminKeyInput: DeveloperAdminKeyInput, options?: Parameters<typeof customFetch>[1]): Promise<DeveloperKey> => {
+
+  return customFetch<DeveloperKey>(getCreateDeveloperKeyAsAdminUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(developerAdminKeyInput)
+  }
+);}
+
+
+
+
+
+export const getCreateDeveloperKeyAsAdminMutationKey = () => ['createDeveloperKeyAsAdmin'] as const;
+
+export const getCreateDeveloperKeyAsAdminMutationOptions = <TError = ErrorType<DeveloperError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDeveloperKeyAsAdmin>>, TError,CreateDeveloperKeyAsAdminMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createDeveloperKeyAsAdmin>>, TError,CreateDeveloperKeyAsAdminMutationVariables, TContext> => {
+
+const mutationKey = getCreateDeveloperKeyAsAdminMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createDeveloperKeyAsAdmin>>, CreateDeveloperKeyAsAdminMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createDeveloperKeyAsAdmin(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateDeveloperKeyAsAdminMutationResult = NonNullable<Awaited<ReturnType<typeof createDeveloperKeyAsAdmin>>>
+    export type CreateDeveloperKeyAsAdminMutationBody = BodyType<DeveloperAdminKeyInput>
+    export type CreateDeveloperKeyAsAdminMutationError = ErrorType<DeveloperError>
+    export type CreateDeveloperKeyAsAdminMutationVariables = {data: BodyType<DeveloperAdminKeyInput>}
+
+    /** @summary Create a key of either plan with DEVELOPER_API_ADMIN_SECRET */
+export const useCreateDeveloperKeyAsAdmin = <TError = ErrorType<DeveloperError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDeveloperKeyAsAdmin>>, TError,CreateDeveloperKeyAsAdminMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createDeveloperKeyAsAdmin>>,
+        TError,
+        CreateDeveloperKeyAsAdminMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateDeveloperKeyAsAdminMutationOptions(options), queryClient);
+    }
+
+export const getGetDeveloperUsageUrl = () => {
+
+
+
+
+  return `/api/v1/usage`
+}
+
+/**
+ * @summary Limits and counters of this key
+ */
+export const getDeveloperUsage = async ( options?: Parameters<typeof customFetch>[1]): Promise<GetDeveloperUsage200> => {
+
+  return customFetch<GetDeveloperUsage200>(getGetDeveloperUsageUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDeveloperUsageQueryKey = () => {
+    return [
+    `/api/v1/usage`
+    ] as const;
+    }
+
+
+export const getGetDeveloperUsageQueryOptions = <TData = Awaited<ReturnType<typeof getDeveloperUsage>>, TError = ErrorType<DeveloperError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperUsage>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDeveloperUsageQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDeveloperUsage>>> = ({ signal }) => getDeveloperUsage({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDeveloperUsage>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDeveloperUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getDeveloperUsage>>>
+export type GetDeveloperUsageQueryError = ErrorType<DeveloperError>
+
+
+/** @summary Limits and counters of this key */
+export function useGetDeveloperUsage<TData = Awaited<ReturnType<typeof getDeveloperUsage>>, TError = ErrorType<DeveloperError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperUsage>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDeveloperUsage>>,
+          TError,
+          Awaited<ReturnType<typeof getDeveloperUsage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Limits and counters of this key */
+export function useGetDeveloperUsage<TData = Awaited<ReturnType<typeof getDeveloperUsage>>, TError = ErrorType<DeveloperError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperUsage>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDeveloperUsage>>,
+          TError,
+          Awaited<ReturnType<typeof getDeveloperUsage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Limits and counters of this key */
+export function useGetDeveloperUsage<TData = Awaited<ReturnType<typeof getDeveloperUsage>>, TError = ErrorType<DeveloperError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperUsage>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Limits and counters of this key */
+export function useGetDeveloperUsage<TData = Awaited<ReturnType<typeof getDeveloperUsage>>, TError = ErrorType<DeveloperError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperUsage>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDeveloperUsageQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRelayDeveloperActionUrl = () => {
+
+
+
+
+  return `/api/v1/relay`
+}
+
+/**
+ * @summary Relay a signed wallet action on the shared sponsored relayer
+ */
+export const relayDeveloperAction = async (relayActionInput: RelayActionInput, options?: Parameters<typeof customFetch>[1]): Promise<DeveloperRelayResult> => {
+
+  return customFetch<DeveloperRelayResult>(getRelayDeveloperActionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(relayActionInput)
+  }
+);}
+
+
+
+
+
+export const getRelayDeveloperActionMutationKey = () => ['relayDeveloperAction'] as const;
+
+export const getRelayDeveloperActionMutationOptions = <TError = ErrorType<DeveloperError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof relayDeveloperAction>>, TError,RelayDeveloperActionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof relayDeveloperAction>>, TError,RelayDeveloperActionMutationVariables, TContext> => {
+
+const mutationKey = getRelayDeveloperActionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof relayDeveloperAction>>, RelayDeveloperActionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  relayDeveloperAction(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RelayDeveloperActionMutationResult = NonNullable<Awaited<ReturnType<typeof relayDeveloperAction>>>
+    export type RelayDeveloperActionMutationBody = BodyType<RelayActionInput>
+    export type RelayDeveloperActionMutationError = ErrorType<DeveloperError>
+    export type RelayDeveloperActionMutationVariables = {data: BodyType<RelayActionInput>}
+
+    /** @summary Relay a signed wallet action on the shared sponsored relayer */
+export const useRelayDeveloperAction = <TError = ErrorType<DeveloperError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof relayDeveloperAction>>, TError,RelayDeveloperActionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof relayDeveloperAction>>,
+        TError,
+        RelayDeveloperActionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRelayDeveloperActionMutationOptions(options), queryClient);
+    }
+
+export const getGetDeveloperWalletStatusUrl = (account: string,) => {
+
+
+
+
+  return `/api/v1/wallets/${account}/status`
+}
+
+/**
+ * @summary On-chain status of a PQ Safe Wallet; add ?agentKeyHash=0x... for that session agent
+ */
+export const getDeveloperWalletStatus = async (account: string, options?: Parameters<typeof customFetch>[1]): Promise<GetDeveloperWalletStatus200> => {
+
+  return customFetch<GetDeveloperWalletStatus200>(getGetDeveloperWalletStatusUrl(account),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDeveloperWalletStatusQueryKey = (account: string,) => {
+    return [
+    `/api/v1/wallets/${account}/status`
+    ] as const;
+    }
+
+
+export const getGetDeveloperWalletStatusQueryOptions = <TData = Awaited<ReturnType<typeof getDeveloperWalletStatus>>, TError = ErrorType<DeveloperError>>(account: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperWalletStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDeveloperWalletStatusQueryKey(account);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDeveloperWalletStatus>>> = ({ signal }) => getDeveloperWalletStatus(account, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: account !== null && account !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDeveloperWalletStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDeveloperWalletStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getDeveloperWalletStatus>>>
+export type GetDeveloperWalletStatusQueryError = ErrorType<DeveloperError>
+
+
+/** @summary On-chain status of a PQ Safe Wallet; add ?agentKeyHash=0x... for that session agent */
+export function useGetDeveloperWalletStatus<TData = Awaited<ReturnType<typeof getDeveloperWalletStatus>>, TError = ErrorType<DeveloperError>>(
+ account: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperWalletStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDeveloperWalletStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getDeveloperWalletStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary On-chain status of a PQ Safe Wallet; add ?agentKeyHash=0x... for that session agent */
+export function useGetDeveloperWalletStatus<TData = Awaited<ReturnType<typeof getDeveloperWalletStatus>>, TError = ErrorType<DeveloperError>>(
+ account: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperWalletStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDeveloperWalletStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getDeveloperWalletStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary On-chain status of a PQ Safe Wallet; add ?agentKeyHash=0x... for that session agent */
+export function useGetDeveloperWalletStatus<TData = Awaited<ReturnType<typeof getDeveloperWalletStatus>>, TError = ErrorType<DeveloperError>>(
+ account: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperWalletStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary On-chain status of a PQ Safe Wallet; add ?agentKeyHash=0x... for that session agent */
+export function useGetDeveloperWalletStatus<TData = Awaited<ReturnType<typeof getDeveloperWalletStatus>>, TError = ErrorType<DeveloperError>>(
+ account: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDeveloperWalletStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDeveloperWalletStatusQueryOptions(account,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListDeveloperEventsUrl = (params?: ListDeveloperEventsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/events?${stringifiedParams}` : `/api/v1/events`
+}
+
+/**
+ * @summary relay_success, policy_violation and vault_frozen events of this key
+ */
+export const listDeveloperEvents = async (params?: ListDeveloperEventsParams, options?: Parameters<typeof customFetch>[1]): Promise<ListDeveloperEvents200> => {
+
+  return customFetch<ListDeveloperEvents200>(getListDeveloperEventsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDeveloperEventsQueryKey = (params?: ListDeveloperEventsParams,) => {
+    return [
+    `/api/v1/events`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListDeveloperEventsQueryOptions = <TData = Awaited<ReturnType<typeof listDeveloperEvents>>, TError = ErrorType<DeveloperError>>(params?: ListDeveloperEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDeveloperEventsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDeveloperEvents>>> = ({ signal }) => listDeveloperEvents(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDeveloperEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListDeveloperEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listDeveloperEvents>>>
+export type ListDeveloperEventsQueryError = ErrorType<DeveloperError>
+
+
+/** @summary relay_success, policy_violation and vault_frozen events of this key */
+export function useListDeveloperEvents<TData = Awaited<ReturnType<typeof listDeveloperEvents>>, TError = ErrorType<DeveloperError>>(
+ params: undefined |  ListDeveloperEventsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperEvents>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDeveloperEvents>>,
+          TError,
+          Awaited<ReturnType<typeof listDeveloperEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary relay_success, policy_violation and vault_frozen events of this key */
+export function useListDeveloperEvents<TData = Awaited<ReturnType<typeof listDeveloperEvents>>, TError = ErrorType<DeveloperError>>(
+ params?: ListDeveloperEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperEvents>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDeveloperEvents>>,
+          TError,
+          Awaited<ReturnType<typeof listDeveloperEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary relay_success, policy_violation and vault_frozen events of this key */
+export function useListDeveloperEvents<TData = Awaited<ReturnType<typeof listDeveloperEvents>>, TError = ErrorType<DeveloperError>>(
+ params?: ListDeveloperEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary relay_success, policy_violation and vault_frozen events of this key */
+export function useListDeveloperEvents<TData = Awaited<ReturnType<typeof listDeveloperEvents>>, TError = ErrorType<DeveloperError>>(
+ params?: ListDeveloperEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListDeveloperEventsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListDeveloperWebhooksUrl = () => {
+
+
+
+
+  return `/api/v1/webhooks`
+}
+
+/**
+ * @summary Webhooks of this key
+ */
+export const listDeveloperWebhooks = async ( options?: Parameters<typeof customFetch>[1]): Promise<ListDeveloperWebhooks200> => {
+
+  return customFetch<ListDeveloperWebhooks200>(getListDeveloperWebhooksUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDeveloperWebhooksQueryKey = () => {
+    return [
+    `/api/v1/webhooks`
+    ] as const;
+    }
+
+
+export const getListDeveloperWebhooksQueryOptions = <TData = Awaited<ReturnType<typeof listDeveloperWebhooks>>, TError = ErrorType<DeveloperError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperWebhooks>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDeveloperWebhooksQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDeveloperWebhooks>>> = ({ signal }) => listDeveloperWebhooks({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDeveloperWebhooks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListDeveloperWebhooksQueryResult = NonNullable<Awaited<ReturnType<typeof listDeveloperWebhooks>>>
+export type ListDeveloperWebhooksQueryError = ErrorType<DeveloperError>
+
+
+/** @summary Webhooks of this key */
+export function useListDeveloperWebhooks<TData = Awaited<ReturnType<typeof listDeveloperWebhooks>>, TError = ErrorType<DeveloperError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperWebhooks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDeveloperWebhooks>>,
+          TError,
+          Awaited<ReturnType<typeof listDeveloperWebhooks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Webhooks of this key */
+export function useListDeveloperWebhooks<TData = Awaited<ReturnType<typeof listDeveloperWebhooks>>, TError = ErrorType<DeveloperError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperWebhooks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDeveloperWebhooks>>,
+          TError,
+          Awaited<ReturnType<typeof listDeveloperWebhooks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Webhooks of this key */
+export function useListDeveloperWebhooks<TData = Awaited<ReturnType<typeof listDeveloperWebhooks>>, TError = ErrorType<DeveloperError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperWebhooks>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Webhooks of this key */
+export function useListDeveloperWebhooks<TData = Awaited<ReturnType<typeof listDeveloperWebhooks>>, TError = ErrorType<DeveloperError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDeveloperWebhooks>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListDeveloperWebhooksQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateDeveloperWebhookUrl = () => {
+
+
+
+
+  return `/api/v1/webhooks`
+}
+
+/**
+ * @summary Register an HTTPS webhook; deliveries carry X-PQA-Signature-256
+ */
+export const createDeveloperWebhook = async (developerWebhookInput: DeveloperWebhookInput, options?: Parameters<typeof customFetch>[1]): Promise<CreateDeveloperWebhook201> => {
+
+  return customFetch<CreateDeveloperWebhook201>(getCreateDeveloperWebhookUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(developerWebhookInput)
+  }
+);}
+
+
+
+
+
+export const getCreateDeveloperWebhookMutationKey = () => ['createDeveloperWebhook'] as const;
+
+export const getCreateDeveloperWebhookMutationOptions = <TError = ErrorType<DeveloperError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDeveloperWebhook>>, TError,CreateDeveloperWebhookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createDeveloperWebhook>>, TError,CreateDeveloperWebhookMutationVariables, TContext> => {
+
+const mutationKey = getCreateDeveloperWebhookMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createDeveloperWebhook>>, CreateDeveloperWebhookMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createDeveloperWebhook(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateDeveloperWebhookMutationResult = NonNullable<Awaited<ReturnType<typeof createDeveloperWebhook>>>
+    export type CreateDeveloperWebhookMutationBody = BodyType<DeveloperWebhookInput>
+    export type CreateDeveloperWebhookMutationError = ErrorType<DeveloperError>
+    export type CreateDeveloperWebhookMutationVariables = {data: BodyType<DeveloperWebhookInput>}
+
+    /** @summary Register an HTTPS webhook; deliveries carry X-PQA-Signature-256 */
+export const useCreateDeveloperWebhook = <TError = ErrorType<DeveloperError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDeveloperWebhook>>, TError,CreateDeveloperWebhookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createDeveloperWebhook>>,
+        TError,
+        CreateDeveloperWebhookMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateDeveloperWebhookMutationOptions(options), queryClient);
+    }
+
+export const getDeleteDeveloperWebhookUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/webhooks/${id}`
+}
+
+/**
+ * @summary Delete a webhook
+ */
+export const deleteDeveloperWebhook = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<DeleteDeveloperWebhook200> => {
+
+  return customFetch<DeleteDeveloperWebhook200>(getDeleteDeveloperWebhookUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteDeveloperWebhookMutationKey = () => ['deleteDeveloperWebhook'] as const;
+
+export const getDeleteDeveloperWebhookMutationOptions = <TError = ErrorType<DeveloperError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDeveloperWebhook>>, TError,DeleteDeveloperWebhookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteDeveloperWebhook>>, TError,DeleteDeveloperWebhookMutationVariables, TContext> => {
+
+const mutationKey = getDeleteDeveloperWebhookMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteDeveloperWebhook>>, DeleteDeveloperWebhookMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteDeveloperWebhook(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteDeveloperWebhookMutationResult = NonNullable<Awaited<ReturnType<typeof deleteDeveloperWebhook>>>
+
+    export type DeleteDeveloperWebhookMutationError = ErrorType<DeveloperError>
+    export type DeleteDeveloperWebhookMutationVariables = {id: string}
+
+    /** @summary Delete a webhook */
+export const useDeleteDeveloperWebhook = <TError = ErrorType<DeveloperError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDeveloperWebhook>>, TError,DeleteDeveloperWebhookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteDeveloperWebhook>>,
+        TError,
+        DeleteDeveloperWebhookMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteDeveloperWebhookMutationOptions(options), queryClient);
     }
 

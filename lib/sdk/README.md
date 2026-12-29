@@ -220,6 +220,31 @@ export async function agentPay(account: Hex, agent: { publicKey: Uint8Array; sec
 
 `status.initial` is true for wallets running the first v6 code (`INITIAL_V6_CODE_HASH`). There the owner key alone replaces or removes the cold key, loosens the breaker and unfreezes at once, and there are no `requestUnfreeze`, `rotateSlhDsaKey` or `setMaxStrikesWithSlh` functions.
 
+## Agent Wallet
+
+Create wallets, grant session agents, sign locally and call the developer API. **BSC testnet (97) only, unaudited.** These functions are in this repository and are not on npm yet.
+
+| Module | Exports |
+|---|---|
+| `account-artifact` | `PQ_AGENT_ACCOUNT_V6_BYTECODE`, `PQ_AGENT_ACCOUNT_V6_RUNTIME_HASH`, `ZERO_ADDRESS`, `ZERO_BYTES32`, `abiEncode`, `encodeDeployWalletData`, `encodeAddSessionAgent`, `encodeAddSessionAgentList`, `encodeRevokeSessionAgent`, `encodeSetMaxStrikes`, `encodeSetSlhDsaKey`, `encodeExecute`, `encodeExecuteTokenTransfer`, `encodeExecuteAsAgent`, `encodeExecuteAsAgentChecked`, `encodeUnfreezeVault`, `encodeRequestUnfreeze`, `encodeCancelRotate` |
+| `wallet` | `generateMlDsa65KeyPair`, `generateSlhDsa128sKeyPair`, `publicKeyHash`, `signMlDsa65`, `signSlhDsaSha2_128s`, `actionDigest`, `tokenDigest`, `cancelRotateDigest`, `prepareWalletCreation`, `signOwnerPayment`, `signOwnerTokenTransfer`, `signGrantAgentSession`, `signRevokeAgentSession`, `signSetMaxStrikes`, `signAgentPayment`, `signUnfreezeVault`, `signRequestUnfreeze`, `signCancelRotate`, `readWalletState`, `readAgentSession` |
+| `client` | `createAgentWalletClient`, `AgentWalletClient`, `AgentApiError`, `sendWithGasPayer` |
+
+```ts
+import { createAgentWalletClient, publicKeyHash, readAgentSession, signAgentPayment } from '@qpagents/sdk';
+
+const api = createAgentWalletClient({ baseUrl: 'https://<site>/api', apiKey: process.env.PQA_API_KEY });
+const session = await readAgentSession(rpc, wallet, publicKeyHash(agent.publicKey)); // rpc: viem client or EIP-1193
+const payment = signAgentPayment({ account: wallet, keys: agent, agentNonce: session.agentNonce, target: shop, value });
+const result = await api.relay(payment); // only the signature and public key are sent
+if (result.violation) console.warn('Not paid, strike recorded:', result.violation);
+```
+
+- `signAgentPayment` uses `executeAsAgentChecked` by default: a mined transaction does not prove payment. Look for `AgentPaid`.
+- Secret keys and seeds stay in your process. `relayPayload` never contains them and `relay` refuses payloads that do.
+- Without an API, `sendWithGasPayer(signer, action)` sends the same signed call from your own funded account.
+- Runnable offline example: `node examples/agent-wallet-quickstart.mjs` after `pnpm --filter @qpagents/sdk build`.
+
 ## Develop
 
 ```bash

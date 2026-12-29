@@ -40,7 +40,7 @@ export function Quantum() {
       {!board.data ? (
         <div className="wrap py-8">
           <p role="status" className="border-2 border-dashed border-ink p-8 text-center" data-testid="text-board-status">
-            {board.isError ? t('Testnet preview: BSC Testnet did not answer, so no tokens are shown. Retrying…', 'Testnet önizlemesi: BSC Testnet yanıt vermedi, token gösterilemiyor. Yeniden deneniyor…') : t('Reading tokens from BSC Testnet…', 'Tokenlar BSC Testnet’ten okunuyor…')}
+            {board.isError ? t('Testnet preview: BSC Testnet did not answer, so no tokens are shown. Retrying…', 'Testnet önizlemesi: BSC Testnet yanıt vermedi, token gösterilemiyor. Yeniden deneniyor…', '测试网预览：BSC 测试网 未响应，因此未显示代币。正在重试…') : t('Reading tokens from BSC Testnet…', 'Tokenlar BSC Testnet’ten okunuyor…', '正在从 BSC 测试网 读取代币…')}
           </p>
         </div>
       ) : token ? (

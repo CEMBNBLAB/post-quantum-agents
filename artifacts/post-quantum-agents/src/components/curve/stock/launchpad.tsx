@@ -41,19 +41,19 @@ export function StockLaunchpad({ pair, state, creating, setCreating, onQuote }: 
           <QuoteBar value={pair.symbol} onChange={onQuote} />
           {!deployed ? (
             <div className="wrap py-8">
-              <p role="status" className="border-2 border-dashed border-ink p-8 text-center" data-testid="text-stock-not-deployed">{t(`${pair.symbol} pairs are not deployed on BSC Chapel yet, so nothing can be launched or traded here. BNB pairs work as before.`, `${pair.symbol} pariteleri henüz BSC Chapel’a kurulmadı; burada lansman ya da işlem yapılamaz. BNB pariteleri eskisi gibi çalışır.`)}</p>
-              <button type="button" className="btn btn-line mt-4" onClick={() => setCreating(true)} data-testid="button-stock-preview">{t('See the launch form', 'Lansman formunu gör')}</button>
+              <p role="status" className="border-2 border-dashed border-ink p-8 text-center" data-testid="text-stock-not-deployed">{t(`${pair.symbol} pairs are not deployed on BSC Chapel yet, so nothing can be launched or traded here. BNB pairs work as before.`, `${pair.symbol} pariteleri henüz BSC Chapel’a kurulmadı; burada lansman ya da işlem yapılamaz. BNB pariteleri eskisi gibi çalışır.`, `${pair.symbol} 交易对尚未部署到 BSC Chapel，因此此处无法发射或交易。BNB 交易对照常运行。`)}</p>
+              <button type="button" className="btn btn-line mt-4" onClick={() => setCreating(true)} data-testid="button-stock-preview">{t('See the launch form', 'Lansman formunu gör', '查看发射表单')}</button>
             </div>
           ) : (
             <>
               <div className="wrap space-y-3 pt-4">
-                {paused && <p className="bg-saffron p-3 text-sm font-semibold" data-testid="notice-paused">{t(`${pair.symbol} is paused: no new launches or buys. Selling still works.`, `${pair.symbol} duraklatıldı: yeni lansman ve alım yok. Satış çalışır.`)}</p>}
+                {paused && <p className="bg-saffron p-3 text-sm font-semibold" data-testid="notice-paused">{t(`${pair.symbol} is paused: no new launches or buys. Selling still works.`, `${pair.symbol} duraklatıldı: yeni lansman ve alım yok. Satış çalışır.`, `${pair.symbol} 已暂停：无法发射新代币或买入，但仍可卖出。`)}</p>}
                 <Faucet pair={pair} state={state} />
               </div>
               {tokens ? (
                 <Board paramsOf={(x) => tokens.find((s) => s.address === x.address)!.params} unit={pair.symbol} tokens={tokens} onOpen={(x) => open(x.address)} onCreate={() => setCreating(true)} />
               ) : (
-                <div className="wrap py-8"><p role="status" className="border-2 border-dashed border-ink p-8 text-center">{board.isError ? t('BSC Testnet did not answer. Retrying…', 'BSC Testnet yanıt vermedi. Yeniden deneniyor…') : t('Reading tokens from BSC Testnet…', 'Tokenlar BSC Testnet’ten okunuyor…')}</p></div>
+                <div className="wrap py-8"><p role="status" className="border-2 border-dashed border-ink p-8 text-center">{board.isError ? t('BSC Testnet did not answer. Retrying…', 'BSC Testnet yanıt vermedi. Yeniden deneniyor…', 'BSC 测试网 未响应。正在重试…') : t('Reading tokens from BSC Testnet…', 'Tokenlar BSC Testnet’ten okunuyor…', '正在从 BSC 测试网 读取代币…')}</p></div>
               )}
             </>
           )}
