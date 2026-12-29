@@ -15,6 +15,7 @@ import { RUNTIME_V1 } from './private-contract-v1.ts';
 import { RUNTIME_V2 } from './private-contract-v2.ts';
 import { RUNTIME_V3 } from './private-contract-v3.ts';
 import { RUNTIME_V4 } from './private-contract-v4.ts';
+import { RUNTIME_V5_INITIAL } from './private-contract-v5-initial.ts';
 
 /** Zama's test tokens on BSC testnet. Anyone can mint the underlying; both use 6 decimals. */
 export const USDC = '0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC';
@@ -95,7 +96,7 @@ export async function readPrivateVault(
 ) {
   const code = await provider.getCode(address);
   // V5 adds encrypted spending limits & sealed counter-offers; V3+ require a member sig to prepare.
-  const version = code === RUNTIME ? 5 : code === RUNTIME_V4 ? 4 : code === RUNTIME_V3 ? 3 : code === RUNTIME_V2 ? 2 : code === RUNTIME_V1 ? 1 : 0;
+  const version = code === RUNTIME || code === RUNTIME_V5_INITIAL ? 5 : code === RUNTIME_V4 ? 4 : code === RUNTIME_V3 ? 3 : code === RUNTIME_V2 ? 2 : code === RUNTIME_V1 ? 1 : 0;
   if (!version) return { genuine: false as const };
   const vault = new Contract(address, ABI, provider);
   const token = new Contract(CUSDC, ['function confidentialBalanceOf(address) view returns (bytes32)'], provider);

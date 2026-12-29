@@ -363,12 +363,15 @@ test('sealed counter-offers + encrypted spending limit interaction', async () =>
   assert.equal(stage2, 2n);
 });
 
-test('2-of-2 vault: highThreshold equals threshold (2) and settles cleanly', async () => {
-  const { net, vault, token, prepare, prepareLimit, approve, dec } = await setup(2, 2);
+test('2-of-2 vault: limit actions revert with NoHigherThreshold; execute and settleOffers still work', async () => {
+  const { net, vault, token, prepare, prepareLimit, offer, approve, dec } = await setup(2, 2);
   assert.equal(await vault.call('highThreshold'), 2n);
-  await vault.call('prepareLimit', await prepareLimit(50));
+  await reverts(vault.call('prepareLimit', await prepareLimit(50)), 'NoHigherThreshold');
   const d0 = net.now + 600;
-  await vault.call('activateLimit', [0, approve(await vault.call('activateLimitDigest', [0, d0]), [0, 1]), d0]);
+  // No proposal can exist, so the digest is a placeholder: the guard runs before any other check.
+  await reverts(vault.call('activateLimit', [0, approve(ethers.ZeroHash, [0, 1]), d0]), 'NoHigherThreshold');
+  await reverts(vault.call('clearLimit', [approve(await vault.call('clearLimitDigest', [d0]), [0, 1]), d0]), 'NoHigherThreshold');
+
   await vault.call('prepare', await prepare(100));
   const d1 = net.now + 600;
   await vault.call('execute', [0, approve(await vault.call('paymentDigest', [0, d1]), [0, 1]), d1]);
@@ -376,7 +379,15 @@ test('2-of-2 vault: highThreshold equals threshold (2) and settles cleanly', asy
   const [, stage] = await vault.call('paymentMeta', [0]);
   assert.equal(await dec(moved), 100n);
   assert.equal(stage, 2n);
-  assert.equal(await token.call('plainBalance', [friend]), 100n);
+
+  await vault.call('prepare', await prepare(100));
+  await vault.call('submitOffer', await offer(1, 80, 0));
+  await vault.call('submitOffer', await offer(1, 60, 1));
+  const d2 = net.now + 600;
+  await vault.call('settleOffers', [1, approve(await vault.call('settleOffersDigest', [1, d2]), [0, 1]), d2]);
+  const [, , moved1] = await vault.call('payment', [1]);
+  assert.equal(await dec(moved1), 60n);
+  assert.equal(await token.call('plainBalance', [friend]), 160n);
 });
 
 test('hub-protocol v5 digests match PQAgentPrivateCircle.sol byte-for-byte', async () => {

@@ -635,84 +635,94 @@ export default function PrivateVault({ circle, me, seed, secretKey, busy, run, u
 
       {vault && vault.version >= 5 && vault.limit && (
         <Block title={t('Encrypted spending limit', 'Şifreli harcama limiti', '加密支出限额')}>
-          <div className="space-y-4" data-testid="panel-encrypted-limit">
-            <p className="flex items-start gap-2 text-sm leading-relaxed">
-              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-madder" aria-hidden="true" />
-              <span>
-                {t(
-                  `Payments at or under the encrypted limit need ${circle.threshold} approvals. Payments above it need ${vault.highThreshold} approvals (enforced on ciphertext). Setting or clearing the limit also needs ${vault.highThreshold} approvals.`,
-                  `Şifreli limit ve altındaki ödemeler ${circle.threshold} onay ister. Limit üstündeki ödemeler ${vault.highThreshold} onay ister (şifreli veri üzerinde). Limiti koymak veya kaldırmak da ${vault.highThreshold} onay ister.`,
-                  `等于或低于加密限额的付款需要 ${circle.threshold} 个批准；高于限额的付款需要 ${vault.highThreshold} 个批准（在密文上执行）。设置或清除限额同样需要 ${vault.highThreshold} 个批准。`,
-                )}
-              </span>
+          {circle.threshold >= vault.size ? (
+            <p className="max-w-[60ch] text-sm leading-relaxed" data-testid="note-limit-unavailable">
+              {t(
+                `Encrypted spending limits need at least one extra member beyond the normal threshold (for example 2 of 3). Because every member already signs every payment in this ${circle.threshold}-of-${vault.size} vault, no higher approval tier exists.`,
+                `Şifreli harcama limiti, normal eşikten en az bir fazla üye gerektirir (örneğin 3 kişiden 2’si). Bu ${circle.threshold}/${vault.size} kasada her ödemeyi zaten tüm üyeler imzaladığı için daha yüksek bir onay kademesi yoktur.`,
+                `加密支出限额要求成员总数至少比常规阈值多一人（例如 3 人中需 2 人）。在这个 ${circle.threshold}/${vault.size} 金库中，每笔付款本身就需要全体成员签名，因此不存在更高的批准层级。`,
+              )}
             </p>
+          ) : (
+            <div className="space-y-4" data-testid="panel-encrypted-limit">
+              <p className="flex items-start gap-2 text-sm leading-relaxed">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-madder" aria-hidden="true" />
+                <span>
+                  {t(
+                    `Payments at or under the encrypted limit need ${circle.threshold} approvals. Payments above it need ${vault.highThreshold} approvals (enforced on ciphertext). Setting or clearing the limit also needs ${vault.highThreshold} approvals.`,
+                    `Şifreli limit ve altındaki ödemeler ${circle.threshold} onay ister. Limit üstündeki ödemeler ${vault.highThreshold} onay ister (şifreli veri üzerinde). Limiti koymak veya kaldırmak da ${vault.highThreshold} onay ister.`,
+                    `等于或低于加密限额的付款需要 ${circle.threshold} 个批准；高于限额的付款需要 ${vault.highThreshold} 个批准（在密文上执行）。设置或清除限额同样需要 ${vault.highThreshold} 个批准。`,
+                  )}
+                </span>
+              </p>
 
-            <dl className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <dt className="text-sm text-muted-foreground">{t('Current per-payment limit', 'Mevcut ödeme başı limit', '当前单笔限额')}</dt>
-                <dd className="mono font-semibold" data-testid="text-mua-limit">
-                  {vault.limit.active
-                    ? <Secret seed={seed} handle={vault.limit.handle} contract={circle.vault!} allowed={canRead} />
-                    : t('Not set (normal threshold applies)', 'Ayarlı değil (normal eşik geçerli)', '未设置（适用常规阈值）')}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-sm text-muted-foreground">{t('Approval tiers', 'Onay kademeleri', '批准层级')}</dt>
-                <dd className="mono text-sm font-semibold">
-                  {t(`Normal: ${circle.threshold}/${vault.size} · Over limit: ${vault.highThreshold}/${vault.size}`, `Normal: ${circle.threshold}/${vault.size} · Limit üstü: ${vault.highThreshold}/${vault.size}`, `常规：${circle.threshold}/${vault.size} · 超限：${vault.highThreshold}/${vault.size}`)}
-                </dd>
-              </div>
-            </dl>
+              <dl className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <dt className="text-sm text-muted-foreground">{t('Current per-payment limit', 'Mevcut ödeme başı limit', '当前单笔限额')}</dt>
+                  <dd className="mono font-semibold" data-testid="text-mua-limit">
+                    {vault.limit.active
+                      ? <Secret seed={seed} handle={vault.limit.handle} contract={circle.vault!} allowed={canRead} />
+                      : t('Not set (normal threshold applies)', 'Ayarlı değil (normal eşik geçerli)', '未设置（适用常规阈值）')}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-muted-foreground">{t('Approval tiers', 'Onay kademeleri', '批准层级')}</dt>
+                  <dd className="mono text-sm font-semibold">
+                    {t(`Normal: ${circle.threshold}/${vault.size} · Over limit: ${vault.highThreshold}/${vault.size}`, `Normal: ${circle.threshold}/${vault.size} · Limit üstü: ${vault.highThreshold}/${vault.size}`, `常规：${circle.threshold}/${vault.size} · 超限：${vault.highThreshold}/${vault.size}`)}
+                  </dd>
+                </div>
+              </dl>
 
-            {inVault && (
-              <form onSubmit={proposeLimit} className="flex flex-wrap items-end gap-3">
-                <Field id="l-amount" label={t('Propose new encrypted limit (cUSDC)', 'Yeni şifreli limit öner (cUSDC)', '提议新的加密限额（cUSDC）')}>
-                  <input id="l-amount" className="field mono w-40" inputMode="decimal" value={limitInput} onChange={(e) => setLimitInput(e.target.value)} data-testid="input-limit-amount" />
-                </Field>
-                <button type="submit" className="btn btn-line" disabled={busy} data-testid="button-propose-limit">
-                  {t('Encrypt & propose limit', 'Limiti şifrele ve öner', '加密并提议限额')}
-                </button>
-              </form>
-            )}
+              {inVault && (
+                <form onSubmit={proposeLimit} className="flex flex-wrap items-end gap-3">
+                  <Field id="l-amount" label={t('Propose new encrypted limit (cUSDC)', 'Yeni şifreli limit öner (cUSDC)', '提议新的加密限额（cUSDC）')}>
+                    <input id="l-amount" className="field mono w-40" inputMode="decimal" value={limitInput} onChange={(e) => setLimitInput(e.target.value)} data-testid="input-limit-amount" />
+                  </Field>
+                  <button type="submit" className="btn btn-line" disabled={busy} data-testid="button-propose-limit">
+                    {t('Encrypt & propose limit', 'Limiti şifrele ve öner', '加密并提议限额')}
+                  </button>
+                </form>
+              )}
 
-            {inVault && latestProp && activateDigest && (
-              <div className="border-t-2 border-ink/20 pt-3">
-                <p className="text-sm font-semibold">
-                  {t(`Latest limit proposal (#${latestProp.id}):`, `Son limit önerisi (#${latestProp.id}):`, `最新限额提议（#${latestProp.id}）：`)}{' '}
-                  <Secret seed={seed} handle={latestProp.handle} contract={circle.vault!} allowed={canRead} />
-                </p>
-                <SigCollector
-                  members={circle.members}
-                  me={me}
-                  secretKey={secretKey}
-                  digest={activateDigest}
-                  required={vault.highThreshold}
-                  label={t(`Approve limit proposal #${latestProp.id}`, `Limit önerisi #${latestProp.id} onayı`, `批准限额提议 #${latestProp.id}`)}
-                  submitLabel={t('Activate encrypted limit (needs a wallet)', 'Şifreli limiti etkinleştir (cüzdan gerekir)', '启用加密限额（需要钱包）')}
-                  busy={busy}
-                  onSubmit={(approvals) => activateLimit(latestProp.id, approvals)}
-                  fail={fail}
-                />
-              </div>
-            )}
+              {inVault && latestProp && activateDigest && (
+                <div className="border-t-2 border-ink/20 pt-3">
+                  <p className="text-sm font-semibold">
+                    {t(`Latest limit proposal (#${latestProp.id}):`, `Son limit önerisi (#${latestProp.id}):`, `最新限额提议（#${latestProp.id}）：`)}{' '}
+                    <Secret seed={seed} handle={latestProp.handle} contract={circle.vault!} allowed={canRead} />
+                  </p>
+                  <SigCollector
+                    members={circle.members}
+                    me={me}
+                    secretKey={secretKey}
+                    digest={activateDigest}
+                    required={vault.highThreshold}
+                    label={t(`Approve limit proposal #${latestProp.id}`, `Limit önerisi #${latestProp.id} onayı`, `批准限额提议 #${latestProp.id}`)}
+                    submitLabel={t('Activate encrypted limit (needs a wallet)', 'Şifreli limiti etkinleştir (cüzdan gerekir)', '启用加密限额（需要钱包）')}
+                    busy={busy}
+                    onSubmit={(approvals) => activateLimit(latestProp.id, approvals)}
+                    fail={fail}
+                  />
+                </div>
+              )}
 
-            {inVault && vault.limit.active && disableDigest && (
-              <div className="border-t-2 border-ink/20 pt-3">
-                <SigCollector
-                  members={circle.members}
-                  me={me}
-                  secretKey={secretKey}
-                  digest={disableDigest}
-                  required={vault.highThreshold}
-                  label={t('Disable spending limit', 'Harcama limitini kapat', '停用支出限额')}
-                  submitLabel={t('Clear limit (needs a wallet)', 'Limiti kaldır (cüzdan gerekir)', '清除限额（需要钱包）')}
-                  busy={busy}
-                  onSubmit={clearLimit}
-                  fail={fail}
-                />
-              </div>
-            )}
-          </div>
+              {inVault && vault.limit.active && disableDigest && (
+                <div className="border-t-2 border-ink/20 pt-3">
+                  <SigCollector
+                    members={circle.members}
+                    me={me}
+                    secretKey={secretKey}
+                    digest={disableDigest}
+                    required={vault.highThreshold}
+                    label={t('Disable spending limit', 'Harcama limitini kapat', '停用支出限额')}
+                    submitLabel={t('Clear limit (needs a wallet)', 'Limiti kaldır (cüzdan gerekir)', '清除限额（需要钱包）')}
+                    busy={busy}
+                    onSubmit={clearLimit}
+                    fail={fail}
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </Block>
       )}
 

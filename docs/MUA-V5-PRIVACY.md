@@ -15,6 +15,7 @@ A circle can store an encrypted per-payment spending limit (`euint64 spendingLim
 - **Normal vs. over-limit quorum:**
   - Payments `<= spendingLimit` need the normal `threshold` (`M`) ML-DSA-65 approvals.
   - Payments `> spendingLimit` need `highThreshold() = min(threshold + 1, N)` approvals.
+- **All-members vaults:** when `threshold == N` there is no higher approval tier, so `prepareLimit` / `activateLimit` / `clearLimit` revert with `NoHigherThreshold()`. Sealed counter-offers continue to work normally. The initial v5 testnet build (frozen as `private-contract-v5-initial.ts`) lacks this guard; on such vaults a limit has no effect.
 - **Ciphertext enforcement (`FHE.select`):**
   - When `execute(id, approvals, deadline)` is called on a fresh payment (`stage == 0`) with `M <= approvals.length < highThreshold()` while `limitSet == true`:
     - `withinLimit = FHE.le(p.amount, spendingLimit)`

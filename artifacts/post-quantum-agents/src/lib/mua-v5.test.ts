@@ -12,6 +12,7 @@ import {
   verifyDigest,
 } from '../../../../lib/hub-protocol/src/circle.ts';
 import { RUNTIME } from './onchain/private-contract.ts';
+import { RUNTIME_V5_INITIAL } from './onchain/private-contract-v5-initial.ts';
 import { RUNTIME_V4 } from './onchain/private-contract-v4.ts';
 import { RUNTIME_V3 } from './onchain/private-contract-v3.ts';
 
@@ -44,6 +45,7 @@ describe('Mua Private Vault v5 protocol & bytecode identification', () => {
   });
 
   it('keeps distinct runtimes for v5, v4, and v3 and registers all versions in published.ts', () => {
+    assert.notEqual(RUNTIME, RUNTIME_V5_INITIAL);
     assert.notEqual(RUNTIME, RUNTIME_V4);
     assert.notEqual(RUNTIME, RUNTIME_V3);
     assert.notEqual(RUNTIME_V4, RUNTIME_V3);
@@ -51,5 +53,6 @@ describe('Mua Private Vault v5 protocol & bytecode identification', () => {
     assert.match(publishedSrc, /PQAgentPrivateCircle v5/);
     assert.match(publishedSrc, /PQAgentPrivateCircle v4/);
     assert.match(publishedSrc, /private-contract-v4/);
+    assert.match(publishedSrc, /private-contract-v5-initial/);
   });
 });

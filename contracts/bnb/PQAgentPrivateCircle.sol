@@ -89,6 +89,7 @@ contract PQAgentPrivateCircle {
     error BadPayment();
     error BadProposal();
     error AlreadyOffered();
+    error NoHigherThreshold();
 
     constructor(bytes32[] memory keyHashes, address[] memory viewKeys, uint256 threshold_, address token_) {
         // Elsewhere 0x71 is missing or is something else (ArbWasm on Arbitrum chains), which would lock funds.
@@ -282,6 +283,7 @@ contract PQAgentPrivateCircle {
         bytes calldata publicKey,
         bytes calldata signature
     ) external returns (uint256 proposalId) {
+        if (threshold == keys.length) revert NoHigherThreshold();
         if (member >= keys.length || keccak256(publicKey) != keys[member]) revert BadMember();
         bytes32 digest = prepareLimitDigest(externalEuint64.unwrap(encryptedLimit));
         if (prepared[digest]) revert AlreadyPrepared();
@@ -313,6 +315,7 @@ contract PQAgentPrivateCircle {
 
     /// @notice Activates a proposed encrypted spending limit. Needs highThreshold() PQ approvals so M members cannot bypass it.
     function activateLimit(uint256 proposalId, Approval[] calldata approvals, uint256 deadline) external {
+        if (threshold == keys.length) revert NoHigherThreshold();
         if (block.timestamp > deadline) revert Expired();
         if (proposalId >= pendingLimits.length) revert BadProposal();
         if (approvals.length < highThreshold()) revert NotEnoughApprovals();
@@ -330,6 +333,7 @@ contract PQAgentPrivateCircle {
 
     /// @notice Disables the encrypted spending limit. Needs highThreshold() PQ approvals.
     function clearLimit(Approval[] calldata approvals, uint256 deadline) external {
+        if (threshold == keys.length) revert NoHigherThreshold();
         if (block.timestamp > deadline) revert Expired();
         if (approvals.length < highThreshold()) revert NotEnoughApprovals();
         uint256 seen = _verify(approvals, clearLimitDigest(deadline));
