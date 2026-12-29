@@ -42,6 +42,8 @@ export const muaPaymentsTable = pgTable("mua_payments", {
   // Private circles only: the payment id inside the vault and the encrypted amount's handle.
   ref: integer("ref"),
   handle: text("handle"),
+  // Private v6 circles only: designated msg.sender wallet address that Zama FHE duressProofs are bound to.
+  executor: text("executor"),
   createdAt,
 });
 
@@ -53,6 +55,9 @@ export const muaApprovalsTable = pgTable(
     signature: text("signature").notNull(),
     // The key that made it, so old signatures stay checkable after a key is replaced.
     publicKey: text("public_key"),
+    // Private v6 circles only: Zama FHE encrypted duress bit handle & ZK input proof (never plaintext).
+    duressHandle: text("duress_handle"),
+    duressProof: text("duress_proof"),
   },
   (t) => [primaryKey({ columns: [t.paymentId, t.position] })],
 );

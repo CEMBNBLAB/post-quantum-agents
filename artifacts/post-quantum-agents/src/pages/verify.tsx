@@ -135,6 +135,9 @@ export default function VerifyPage() {
             <input id="v-address" className="field mono min-w-0 flex-1 !text-sm" placeholder="0x…" value={address} onChange={(e) => { setAddress(e.target.value); setCodeResult(null); }} data-testid="input-verify-address" />
             <button type="submit" className="btn btn-ink" disabled={busy} data-testid="button-verify-code">{busy ? t('Checking…', 'Kontrol ediliyor…', '正在检查…') : t('Check the code', 'Kodu kontrol et', '检查代码')}</button>
           </form>
+          <button type="button" className="link mt-2 min-h-11 text-left text-sm" onClick={() => { setAddress('0xE3a23153AA3BCFbc8b0f0cd887E5a9819A1fa00C'); setCodeResult(null); }} data-testid="button-verify-fill-v6">
+            {t('Fill verified Mua v6 BSC Testnet vault (0xE3a2…a00C)', 'Doğrulanmış Mua v6 BSC Testnet kasasını doldur (0xE3a2…a00C)', '填入已验证的 Mua v6 BSC 测试网金库（0xE3a2…a00C）')}
+          </button>
           {codeResult && <Result ok={codeResult.ok}>{codeResult.text}</Result>}
           <p className="mt-3 text-sm"><a className="link" href={TESTNET.explorer} target="_blank" rel="noopener noreferrer">BscScan Testnet</a></p>
         </Block>

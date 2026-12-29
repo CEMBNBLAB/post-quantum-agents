@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.27;
 
-import {FHE, ebool, euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
+import {FHE, ebool, euint64, externalEbool, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
 import {ZamaConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 
 /// ERC-7984 confidential token, reduced to what the vault uses.
@@ -11,10 +11,13 @@ interface IConfidentialToken {
 }
 
 /// @title PQAgentPrivateCircle
-/// @notice A shared vault whose balance, payment amounts, spending limit, and sealed counter-offers
-///         stay encrypted (Zama FHE, ERC-7984), and whose actions need ML-DSA-65 signatures (BEP-736).
+/// @notice A shared vault whose balance, payment amounts, spending limit, sealed counter-offers,
+///         silent duress bits, hidden voting weights, and private funding proofs stay encrypted
+///         (Zama FHE, ERC-7984), and whose actions need ML-DSA-65 signatures (BEP-736).
 /// @dev UNAUDITED. Chain 97, or 56 once its precompile is live.
-///      Private: balance, amounts, spending limit, over-limit flag, individual counter-offer ceilings.
+///      Private: balance, amounts, spending limit, over-limit flag, individual counter-offer ceilings,
+///               per-approval duress bits, duressTriggered flag, hidden member weights & quorum,
+///               and recipient-only funding proof.
 ///      Public: members, recipients, timing, who signed, who submitted an offer, and retry count.
 ///      Payment authority is post-quantum; the "view keys" that may decrypt are ordinary ECDSA addresses.
 ///      The number of members is fixed (2-5); `threshold` members can replace a key.
@@ -22,6 +25,7 @@ contract PQAgentPrivateCircle {
     address private constant MLDSA65VERIFY = address(0x71);
 
     bytes32 public constant DOMAIN = keccak256("PQA_PRIVATE_PAYMENT_V1");
+    bytes32 public constant DURESS_PAYMENT_DOMAIN = keccak256("PQA_PRIVATE_PAYMENT_V6");
     bytes32 public constant PREPARE_DOMAIN = keccak256("PQA_PRIVATE_PREPARE_V1");
     bytes32 public constant ROTATE_DOMAIN = keccak256("PQA_PRIVATE_ROTATE_V1");
     bytes32 public constant PREPARE_LIMIT_DOMAIN = keccak256("PQA_PRIVATE_PREPARE_LIMIT_V1");
@@ -29,6 +33,10 @@ contract PQAgentPrivateCircle {
     bytes32 public constant CLEAR_LIMIT_DOMAIN = keccak256("PQA_PRIVATE_CLEAR_LIMIT_V1");
     bytes32 public constant OFFER_DOMAIN = keccak256("PQA_PRIVATE_OFFER_V1");
     bytes32 public constant SETTLE_OFFERS_DOMAIN = keccak256("PQA_PRIVATE_SETTLE_OFFERS_V1");
+    bytes32 public constant DURESS_SETTLE_DOMAIN = keccak256("PQA_PRIVATE_SETTLE_OFFERS_V6");
+    bytes32 public constant PREPARE_WEIGHTS_DOMAIN = keccak256("PQA_PRIVATE_PREPARE_WEIGHTS_V1");
+    bytes32 public constant ACTIVATE_WEIGHTS_DOMAIN = keccak256("PQA_PRIVATE_ACTIVATE_WEIGHTS_V1");
+    bytes32 public constant CLEAR_WEIGHTS_DOMAIN = keccak256("PQA_PRIVATE_CLEAR_WEIGHTS_V1");
 
     struct Approval {
         uint256 member;
@@ -36,19 +44,37 @@ contract PQAgentPrivateCircle {
         bytes signature;
     }
 
+    /// @notice Payment/settlement approval carrying an encrypted duress bit bound to the ML-DSA-65 signature.
+    struct DuressApproval {
+        uint256 member;
+        bytes publicKey;
+        bytes signature;
+        externalEbool duress;
+        bytes duressProof;
+    }
+
     struct Payment {
         address to;
         euint64 amount;
-        /// What the token really moved: zero if blocked by the spending limit or insufficient balance.
+        /// What the token really moved: zero if blocked by limit, duress, hidden quorum, or insufficient balance.
         euint64 moved;
-        /// Encrypted flag: true if normal-tier execution exceeded the spending limit and needs highThreshold().
+        /// Encrypted flag: true if execution was blocked by spending limit or hidden quorum (and not duress).
         ebool needsMore;
+        /// Encrypted flag: true if any approving member set their silent duress bit. Decryptable by members only.
+        ebool duressTriggered;
+        /// Encrypted yes/no that vault balance >= amount. Decryptable by payment recipient and vault members only.
+        ebool fundedProof;
         /// 0 = open, 1 = normal-tier attempted (retryable with highThreshold), 2 = finalized.
         uint8 stage;
         /// Bitmask of members who submitted a sealed counter-offer on this payment.
         uint8 offeredMask;
         /// Count of members who submitted a sealed counter-offer.
         uint8 offerCount;
+    }
+
+    struct WeightProposal {
+        euint64[] weights;
+        euint64 quorum;
     }
 
     bytes32[] private keys;
@@ -58,13 +84,19 @@ contract PQAgentPrivateCircle {
     uint256 public nonce;
     address public token;
 
-    /// Member signatures already used to create a payment or limit proposal slot.
+    /// Member signatures already used to create a payment, limit, or weight proposal slot.
     mapping(bytes32 => bool) private prepared;
 
     /// Encrypted per-payment spending limit: payments above this require highThreshold() approvals.
     euint64 private spendingLimit;
     bool public limitSet;
     euint64[] private pendingLimits;
+
+    /// Optional Hidden Voting Weights mode: encrypted per-member weights and encrypted quorum.
+    bool public weightedMode;
+    euint64[] private memberWeights;
+    euint64 private weightQuorum;
+    WeightProposal[] private pendingWeights;
 
     /// Sealed counter-offer ceilings: offers[paymentId][member]. Only decryptable by that member.
     mapping(uint256 => mapping(uint256 => euint64)) private offers;
@@ -76,6 +108,9 @@ contract PQAgentPrivateCircle {
     event LimitUpdated(uint256 indexed nonce, bool enabled, uint256 memberMask);
     event Offered(uint256 indexed id, uint256 indexed member);
     event OffersSettled(uint256 indexed id, address indexed to, uint8 offeredMask, uint256 memberMask);
+    event WeightsProposed(uint256 indexed proposalId, uint256 indexed member);
+    event WeightsUpdated(uint256 indexed nonce, bool enabled, uint256 memberMask);
+    event FundingProved(uint256 indexed id, address indexed to);
 
     error UnsupportedChain();
     error BadMembers();
@@ -90,6 +125,7 @@ contract PQAgentPrivateCircle {
     error BadProposal();
     error AlreadyOffered();
     error NoHigherThreshold();
+    error BadWeights();
 
     constructor(bytes32[] memory keyHashes, address[] memory viewKeys, uint256 threshold_, address token_) {
         // Elsewhere 0x71 is missing or is something else (ArbWasm on Arbitrum chains), which would lock funds.
@@ -147,6 +183,12 @@ contract PQAgentPrivateCircle {
         return (ebool.unwrap(p.needsMore), p.stage, p.offeredMask, p.offerCount);
     }
 
+    function paymentPrivacyMeta(uint256 id) external view returns (bytes32 duressTriggered, bytes32 fundedProof) {
+        if (id >= payments.length) revert BadPayment();
+        Payment storage p = payments[id];
+        return (ebool.unwrap(p.duressTriggered), ebool.unwrap(p.fundedProof));
+    }
+
     function limitInfo()
         external
         view
@@ -160,13 +202,39 @@ contract PQAgentPrivateCircle {
         return euint64.unwrap(pendingLimits[proposalId]);
     }
 
+    function weightsInfo()
+        external
+        view
+        returns (bool active, bytes32 quorumHandle, bytes32[] memory weightHandles, uint256 proposalCount)
+    {
+        weightHandles = new bytes32[](memberWeights.length);
+        for (uint256 i = 0; i < memberWeights.length; i++) {
+            weightHandles[i] = euint64.unwrap(memberWeights[i]);
+        }
+        return (weightedMode, euint64.unwrap(weightQuorum), weightHandles, pendingWeights.length);
+    }
+
+    function weightProposal(uint256 proposalId)
+        external
+        view
+        returns (bytes32 quorumHandle, bytes32[] memory weightHandles)
+    {
+        if (proposalId >= pendingWeights.length) revert BadProposal();
+        WeightProposal storage wp = pendingWeights[proposalId];
+        weightHandles = new bytes32[](wp.weights.length);
+        for (uint256 i = 0; i < wp.weights.length; i++) {
+            weightHandles[i] = euint64.unwrap(wp.weights[i]);
+        }
+        return (euint64.unwrap(wp.quorum), weightHandles);
+    }
+
     function memberOffer(uint256 id, uint256 member) external view returns (bytes32 handle) {
         if (id >= payments.length) revert BadPayment();
         if (member >= keys.length) revert BadMember();
         return euint64.unwrap(offers[id][member]);
     }
 
-    // --- Payments ---
+    // --- Payments & Silent Duress Approval ---
 
     function prepareDigest(address to, bytes32 encryptedAmount) public view returns (bytes32) {
         return keccak256(abi.encode(PREPARE_DOMAIN, block.chainid, address(this), to, encryptedAmount));
@@ -198,75 +266,127 @@ contract PQAgentPrivateCircle {
         emit Prepared(id, to);
     }
 
-    function paymentDigest(uint256 id, uint256 deadline) public view returns (bytes32) {
+    /// @notice Per-member approval digest binding the member index and encrypted duress handle to the ML-DSA-65 signature.
+    function paymentApprovalDigest(uint256 id, uint256 deadline, uint256 member, bytes32 duressHandle)
+        public
+        view
+        returns (bytes32)
+    {
         if (id >= payments.length) revert BadPayment();
         Payment storage p = payments[id];
         return keccak256(
-            abi.encode(DOMAIN, block.chainid, address(this), nonce, id, p.to, euint64.unwrap(p.amount), deadline)
+            abi.encode(
+                DURESS_PAYMENT_DOMAIN,
+                block.chainid,
+                address(this),
+                nonce,
+                id,
+                p.to,
+                euint64.unwrap(p.amount),
+                deadline,
+                member,
+                duressHandle
+            )
         );
     }
 
     /// @notice Anyone may relay a payment; only enough distinct members can authorise it.
-    ///         If an encrypted spending limit is active and fewer than highThreshold() members signed,
-    ///         an over-limit payment moves zero on ciphertext and sets an encrypted needsMore flag so
-    ///         members can privately see that highThreshold() approvals are required and retry once.
-    function execute(uint256 id, Approval[] calldata approvals, uint256 deadline) external {
+    ///         Every approval carries an encrypted duress bit bound to that member's PQ signature.
+    ///         If any signer set duress, OR if weighted mode is enabled and combined weight < hidden quorum,
+    ///         OR if an active spending limit is exceeded with fewer than highThreshold() signers,
+    ///         the transaction still succeeds identically on chain while confidentialTransfer moves 0.
+    function execute(uint256 id, DuressApproval[] calldata approvals, uint256 deadline) external {
         if (block.timestamp > deadline) revert Expired();
         if (id >= payments.length) revert BadPayment();
         Payment storage p = payments[id];
         if (p.stage == 2) revert AlreadySent();
 
-        uint256 high = highThreshold();
         if (p.stage == 1) {
-            if (approvals.length < high) revert NotEnoughApprovals();
-            uint256 seen = _verify(approvals, paymentDigest(id, deadline));
-            nonce++;
-            ebool retryable = p.needsMore;
-            euint64 toSend = FHE.select(retryable, p.amount, FHE.asEuint64(0));
-            FHE.allowTransient(toSend, token);
-            euint64 moved = IConfidentialToken(token).confidentialTransfer(p.to, toSend);
-            p.moved = FHE.select(retryable, moved, p.moved);
-            FHE.allowThis(p.moved);
-            _share(p.moved);
-            p.needsMore = FHE.asEbool(false);
-            FHE.allowThis(p.needsMore);
-            _shareBool(p.needsMore);
-            p.stage = 2;
-            shareBalance();
-            emit Paid(id, p.to, seen);
-            return;
+            _executeRetry(id, p, approvals, deadline);
+        } else {
+            _executeInitial(id, p, approvals, deadline);
         }
+    }
 
-        if (approvals.length < threshold) revert NotEnoughApprovals();
-        uint256 seen0 = _verify(approvals, paymentDigest(id, deadline));
+    function _executeRetry(uint256 id, Payment storage p, DuressApproval[] calldata approvals, uint256 deadline)
+        private
+    {
+        if (approvals.length < highThreshold()) revert NotEnoughApprovals();
+        (uint256 seen, ebool anyDuress, ebool quorumMet) = _verifyPaymentApprovals(id, deadline, approvals);
         nonce++;
 
-        if (limitSet && approvals.length < high) {
-            ebool withinLimit = FHE.le(p.amount, spendingLimit);
-            ebool more = FHE.not(withinLimit);
-            euint64 toSend = FHE.select(withinLimit, p.amount, FHE.asEuint64(0));
-            FHE.allowTransient(toSend, token);
-            euint64 moved = IConfidentialToken(token).confidentialTransfer(p.to, toSend);
-            p.moved = moved;
-            FHE.allowThis(moved);
-            _share(moved);
-            p.needsMore = more;
-            FHE.allowThis(more);
-            _shareBool(more);
-            p.stage = 1;
-        } else {
-            FHE.allowTransient(p.amount, token);
-            euint64 moved = IConfidentialToken(token).confidentialTransfer(p.to, p.amount);
-            p.moved = moved;
-            FHE.allowThis(moved);
-            _share(moved);
-            p.needsMore = FHE.asEbool(false);
-            FHE.allowThis(p.needsMore);
-            _shareBool(p.needsMore);
-            p.stage = 2;
-        }
+        ebool combinedDuress = FHE.or(p.duressTriggered, anyDuress);
+        ebool canSend = FHE.and(FHE.and(p.needsMore, quorumMet), FHE.not(combinedDuress));
+        euint64 toSend = FHE.select(canSend, p.amount, FHE.asEuint64(0));
+        FHE.allowTransient(toSend, token);
+        euint64 moved = IConfidentialToken(token).confidentialTransfer(p.to, toSend);
+
+        p.moved = FHE.select(canSend, moved, p.moved);
+        FHE.allowThis(p.moved);
+        _share(p.moved);
+        p.needsMore = FHE.asEbool(false);
+        FHE.allowThis(p.needsMore);
+        _shareBool(p.needsMore);
+        p.duressTriggered = combinedDuress;
+        FHE.allowThis(combinedDuress);
+        _shareBool(combinedDuress);
+        p.stage = 2;
         shareBalance();
-        emit Paid(id, p.to, seen0);
+        emit Paid(id, p.to, seen);
+    }
+
+    function _executeInitial(uint256 id, Payment storage p, DuressApproval[] calldata approvals, uint256 deadline)
+        private
+    {
+        if (approvals.length < threshold) revert NotEnoughApprovals();
+        (uint256 seen, ebool anyDuress, ebool quorumMet) = _verifyPaymentApprovals(id, deadline, approvals);
+        nonce++;
+
+        bool checkLimit = limitSet && approvals.length < highThreshold();
+        ebool policyOk = checkLimit ? FHE.and(quorumMet, FHE.le(p.amount, spendingLimit)) : quorumMet;
+        ebool notDuress = FHE.not(anyDuress);
+
+        euint64 toSend = FHE.select(FHE.and(policyOk, notDuress), p.amount, FHE.asEuint64(0));
+        FHE.allowTransient(toSend, token);
+        euint64 moved = IConfidentialToken(token).confidentialTransfer(p.to, toSend);
+
+        p.moved = moved;
+        FHE.allowThis(moved);
+        _share(moved);
+
+        bool allowRetry = checkLimit || (weightedMode && approvals.length < keys.length);
+        p.needsMore = allowRetry ? FHE.and(FHE.not(policyOk), notDuress) : FHE.asEbool(false);
+        FHE.allowThis(p.needsMore);
+        _shareBool(p.needsMore);
+
+        p.duressTriggered = anyDuress;
+        FHE.allowThis(anyDuress);
+        _shareBool(anyDuress);
+
+        p.stage = allowRetry ? 1 : 2;
+        shareBalance();
+        emit Paid(id, p.to, seen);
+    }
+
+    // --- Private Proof of Funding ---
+
+    /// @notice Computes an encrypted yes/no that the vault balance covers pending payment `id`.
+    ///         Only the payment's recipient and vault members can decrypt the result; balance is never revealed.
+    function proveFunding(uint256 id) external returns (ebool covered) {
+        if (id >= payments.length) revert BadPayment();
+        Payment storage p = payments[id];
+        if (p.stage == 2) revert AlreadySent();
+
+        euint64 balance = IConfidentialToken(token).confidentialBalanceOf(address(this));
+        if (!FHE.isInitialized(balance)) {
+            balance = FHE.asEuint64(0);
+        }
+        covered = FHE.ge(balance, p.amount);
+        p.fundedProof = covered;
+        FHE.allowThis(covered);
+        FHE.allow(covered, p.to);
+        _shareBool(covered);
+        emit FundingProved(id, p.to);
     }
 
     // --- Encrypted Spending Limit ---
@@ -342,6 +462,122 @@ contract PQAgentPrivateCircle {
         emit LimitUpdated(nonce, false, seen);
     }
 
+    // --- Hidden Voting Weights ---
+
+    function prepareWeightsDigest(bytes32[] memory weightHandles, bytes32 quorumHandle) public view returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                PREPARE_WEIGHTS_DOMAIN,
+                block.chainid,
+                address(this),
+                keccak256(abi.encodePacked(weightHandles)),
+                quorumHandle
+            )
+        );
+    }
+
+    /// @notice Proposes encrypted per-member voting weights and an encrypted quorum for optional weighted mode.
+    function prepareWeights(
+        externalEuint64[] calldata encryptedWeights,
+        bytes[] calldata weightProofs,
+        externalEuint64 encryptedQuorum,
+        bytes calldata quorumProof,
+        uint256 member,
+        bytes calldata publicKey,
+        bytes calldata signature
+    ) external returns (uint256 proposalId) {
+        if (encryptedWeights.length != keys.length || weightProofs.length != keys.length) revert BadWeights();
+        if (member >= keys.length || keccak256(publicKey) != keys[member]) revert BadMember();
+        {
+            bytes32[] memory handles = new bytes32[](keys.length);
+            for (uint256 i = 0; i < handles.length; i++) {
+                handles[i] = externalEuint64.unwrap(encryptedWeights[i]);
+            }
+            bytes32 digest = prepareWeightsDigest(handles, externalEuint64.unwrap(encryptedQuorum));
+            if (prepared[digest]) revert AlreadyPrepared();
+            prepared[digest] = true;
+            _verifyOne(publicKey, digest, signature);
+        }
+        proposalId = _storeWeightProposal(encryptedWeights, weightProofs, encryptedQuorum, quorumProof);
+        emit WeightsProposed(proposalId, member);
+    }
+
+    function _storeWeightProposal(
+        externalEuint64[] calldata encryptedWeights,
+        bytes[] calldata weightProofs,
+        externalEuint64 encryptedQuorum,
+        bytes calldata quorumProof
+    ) private returns (uint256 proposalId) {
+        proposalId = pendingWeights.length;
+        pendingWeights.push();
+        WeightProposal storage wp = pendingWeights[proposalId];
+        for (uint256 i = 0; i < encryptedWeights.length; i++) {
+            euint64 w = FHE.fromExternal(encryptedWeights[i], weightProofs[i]);
+            FHE.allowThis(w);
+            _share(w);
+            wp.weights.push(w);
+        }
+        euint64 q = FHE.fromExternal(encryptedQuorum, quorumProof);
+        FHE.allowThis(q);
+        _share(q);
+        wp.quorum = q;
+    }
+
+    function activateWeightsDigest(uint256 proposalId, uint256 deadline) public view returns (bytes32) {
+        if (proposalId >= pendingWeights.length) revert BadProposal();
+        WeightProposal storage wp = pendingWeights[proposalId];
+        bytes32[] memory handles = new bytes32[](wp.weights.length);
+        for (uint256 i = 0; i < wp.weights.length; i++) {
+            handles[i] = euint64.unwrap(wp.weights[i]);
+        }
+        return keccak256(
+            abi.encode(
+                ACTIVATE_WEIGHTS_DOMAIN,
+                block.chainid,
+                address(this),
+                nonce,
+                proposalId,
+                keccak256(abi.encodePacked(handles)),
+                euint64.unwrap(wp.quorum),
+                deadline
+            )
+        );
+    }
+
+    /// @notice Activates encrypted voting weights and quorum. Requires highThreshold() PQ approvals.
+    function activateWeights(uint256 proposalId, Approval[] calldata approvals, uint256 deadline) external {
+        if (block.timestamp > deadline) revert Expired();
+        if (proposalId >= pendingWeights.length) revert BadProposal();
+        if (approvals.length < highThreshold()) revert NotEnoughApprovals();
+        uint256 seen = _verify(approvals, activateWeightsDigest(proposalId, deadline));
+        nonce++;
+
+        WeightProposal storage wp = pendingWeights[proposalId];
+        delete memberWeights;
+        for (uint256 i = 0; i < wp.weights.length; i++) {
+            memberWeights.push(wp.weights[i]);
+            _share(wp.weights[i]);
+        }
+        weightQuorum = wp.quorum;
+        _share(weightQuorum);
+        weightedMode = true;
+        emit WeightsUpdated(nonce, true, seen);
+    }
+
+    function clearWeightsDigest(uint256 deadline) public view returns (bytes32) {
+        return keccak256(abi.encode(CLEAR_WEIGHTS_DOMAIN, block.chainid, address(this), nonce, deadline));
+    }
+
+    /// @notice Disables hidden voting weights and returns to default M-of-N mode. Requires highThreshold() approvals.
+    function clearWeights(Approval[] calldata approvals, uint256 deadline) external {
+        if (block.timestamp > deadline) revert Expired();
+        if (approvals.length < highThreshold()) revert NotEnoughApprovals();
+        uint256 seen = _verify(approvals, clearWeightsDigest(deadline));
+        nonce++;
+        weightedMode = false;
+        emit WeightsUpdated(nonce, false, seen);
+    }
+
     // --- Sealed Counter-Offers ---
 
     function offerDigest(uint256 id, uint256 member, bytes32 encryptedCeiling) public view returns (bytes32) {
@@ -378,19 +614,34 @@ contract PQAgentPrivateCircle {
         emit Offered(id, member);
     }
 
-    function settleOffersDigest(uint256 id, uint256 deadline) public view returns (bytes32) {
+    /// @notice Per-member settlement digest binding member index and encrypted duress handle to the ML-DSA-65 signature.
+    function settleApprovalDigest(uint256 id, uint256 deadline, uint256 member, bytes32 duressHandle)
+        public
+        view
+        returns (bytes32)
+    {
         if (id >= payments.length) revert BadPayment();
         Payment storage p = payments[id];
         return keccak256(
-            abi.encode(SETTLE_OFFERS_DOMAIN, block.chainid, address(this), nonce, id, p.offeredMask, deadline)
+            abi.encode(
+                DURESS_SETTLE_DOMAIN,
+                block.chainid,
+                address(this),
+                nonce,
+                id,
+                p.offeredMask,
+                deadline,
+                member,
+                duressHandle
+            )
         );
     }
 
     /// @notice Settles a payment using sealed counter-offers in a single round.
     ///         Computes on ciphertext the largest amount accepted by at least threshold members
-    ///         (the M-th highest ceiling), capped at the requested amount, and enforces the encrypted limit.
-    ///         Non-participants count as 0. Permanently closes the payment so ceilings cannot be probed.
-    function settleOffers(uint256 id, Approval[] calldata approvals, uint256 deadline) external {
+    ///         (the M-th highest ceiling), capped at the requested amount, enforces the encrypted limit,
+    ///         hidden voting weights (if enabled), and silent duress bits. Permanently closes the payment.
+    function settleOffers(uint256 id, DuressApproval[] calldata approvals, uint256 deadline) external {
         if (block.timestamp > deadline) revert Expired();
         if (id >= payments.length) revert BadPayment();
         Payment storage p = payments[id];
@@ -398,9 +649,34 @@ contract PQAgentPrivateCircle {
         uint256 k = p.offerCount;
         if (k < threshold || approvals.length < threshold) revert NotEnoughApprovals();
 
-        uint256 seen = _verify(approvals, settleOffersDigest(id, deadline));
+        (uint256 seen, ebool anyDuress, ebool quorumMet) = _verifySettleApprovals(id, deadline, approvals);
         nonce++;
 
+        (euint64 candidate, ebool limitMore) = _computeOfferCandidate(id, p, k);
+        ebool notDuress = FHE.not(anyDuress);
+        euint64 toSend = FHE.select(FHE.and(quorumMet, notDuress), candidate, FHE.asEuint64(0));
+        ebool more = FHE.and(FHE.or(limitMore, FHE.not(quorumMet)), notDuress);
+
+        FHE.allowTransient(toSend, token);
+        euint64 moved = IConfidentialToken(token).confidentialTransfer(p.to, toSend);
+        p.moved = moved;
+        FHE.allowThis(moved);
+        _share(moved);
+        p.needsMore = more;
+        FHE.allowThis(more);
+        _shareBool(more);
+        p.duressTriggered = anyDuress;
+        FHE.allowThis(anyDuress);
+        _shareBool(anyDuress);
+        p.stage = 2;
+        shareBalance();
+        emit OffersSettled(id, p.to, p.offeredMask, seen);
+    }
+
+    function _computeOfferCandidate(uint256 id, Payment storage p, uint256 k)
+        private
+        returns (euint64 candidate, ebool more)
+    {
         euint64[] memory vals = new euint64[](k);
         uint256 idx = 0;
         for (uint256 i = 0; i < keys.length; i++) {
@@ -412,7 +688,6 @@ contract PQAgentPrivateCircle {
         uint256 high = highThreshold();
         euint64 agreedM;
         if (k == threshold && (!limitSet || k < high)) {
-            // Fast path: when all participants must agree, M-th highest is simply the minimum.
             euint64 m = vals[0];
             for (uint256 i = 1; i < k; i++) {
                 m = FHE.min(m, vals[i]);
@@ -423,36 +698,15 @@ contract PQAgentPrivateCircle {
             agreedM = FHE.min(vals[threshold - 1], p.amount);
         }
 
-        euint64 toSend;
-        ebool more;
         if (!limitSet) {
-            toSend = agreedM;
-            more = FHE.asEbool(false);
-        } else {
-            ebool withinLimit = FHE.le(agreedM, spendingLimit);
-            if (k >= high) {
-                // If M-th highest exceeds the encrypted limit, fall back to the (M+1)-th highest ceiling
-                // so the payout never leaks spendingLimit itself.
-                euint64 agreedHigh = FHE.min(vals[high - 1], p.amount);
-                toSend = FHE.select(withinLimit, agreedM, agreedHigh);
-                more = FHE.asEbool(false);
-            } else {
-                toSend = FHE.select(withinLimit, agreedM, FHE.asEuint64(0));
-                more = FHE.not(withinLimit);
-            }
+            return (agreedM, FHE.asEbool(false));
         }
-
-        FHE.allowTransient(toSend, token);
-        euint64 moved = IConfidentialToken(token).confidentialTransfer(p.to, toSend);
-        p.moved = moved;
-        FHE.allowThis(moved);
-        _share(moved);
-        p.needsMore = more;
-        FHE.allowThis(more);
-        _shareBool(more);
-        p.stage = 2;
-        shareBalance();
-        emit OffersSettled(id, p.to, p.offeredMask, seen);
+        ebool withinLimit = FHE.le(agreedM, spendingLimit);
+        if (k >= high) {
+            euint64 agreedHigh = FHE.min(vals[high - 1], p.amount);
+            return (FHE.select(withinLimit, agreedM, agreedHigh), FHE.asEbool(false));
+        }
+        return (FHE.select(withinLimit, agreedM, FHE.asEuint64(0)), FHE.not(withinLimit));
     }
 
     /// @dev Optimal compare-exchange sorting network (descending: vals[0] >= ... >= vals[k-1]) for 2 <= k <= 5.
@@ -519,6 +773,12 @@ contract PQAgentPrivateCircle {
         keys[member] = newKeyHash;
         viewers[member] = newViewer;
         if (limitSet) _share(spendingLimit);
+        if (weightedMode) {
+            for (uint256 i = 0; i < memberWeights.length; i++) {
+                _share(memberWeights[i]);
+            }
+            _share(weightQuorum);
+        }
         shareBalance();
     }
 
@@ -538,6 +798,50 @@ contract PQAgentPrivateCircle {
             seen |= 1 << a.member;
             _verifyOne(a.publicKey, digest, a.signature);
         }
+    }
+
+    function _verifyPaymentApprovals(uint256 id, uint256 deadline, DuressApproval[] calldata approvals)
+        private
+        returns (uint256 seen, ebool anyDuress, ebool quorumMet)
+    {
+        euint64 totalWeight;
+        for (uint256 i = 0; i < approvals.length; i++) {
+            DuressApproval calldata a = approvals[i];
+            if (a.member >= keys.length || seen & (1 << a.member) != 0 || keccak256(a.publicKey) != keys[a.member]) {
+                revert BadMember();
+            }
+            seen |= 1 << a.member;
+            bytes32 digest = paymentApprovalDigest(id, deadline, a.member, externalEbool.unwrap(a.duress));
+            _verifyOne(a.publicKey, digest, a.signature);
+            ebool d = FHE.fromExternal(a.duress, a.duressProof);
+            anyDuress = i == 0 ? d : FHE.or(anyDuress, d);
+            if (weightedMode) {
+                totalWeight = i == 0 ? memberWeights[a.member] : FHE.add(totalWeight, memberWeights[a.member]);
+            }
+        }
+        quorumMet = weightedMode ? FHE.ge(totalWeight, weightQuorum) : FHE.asEbool(true);
+    }
+
+    function _verifySettleApprovals(uint256 id, uint256 deadline, DuressApproval[] calldata approvals)
+        private
+        returns (uint256 seen, ebool anyDuress, ebool quorumMet)
+    {
+        euint64 totalWeight;
+        for (uint256 i = 0; i < approvals.length; i++) {
+            DuressApproval calldata a = approvals[i];
+            if (a.member >= keys.length || seen & (1 << a.member) != 0 || keccak256(a.publicKey) != keys[a.member]) {
+                revert BadMember();
+            }
+            seen |= 1 << a.member;
+            bytes32 digest = settleApprovalDigest(id, deadline, a.member, externalEbool.unwrap(a.duress));
+            _verifyOne(a.publicKey, digest, a.signature);
+            ebool d = FHE.fromExternal(a.duress, a.duressProof);
+            anyDuress = i == 0 ? d : FHE.or(anyDuress, d);
+            if (weightedMode) {
+                totalWeight = i == 0 ? memberWeights[a.member] : FHE.add(totalWeight, memberWeights[a.member]);
+            }
+        }
+        quorumMet = weightedMode ? FHE.ge(totalWeight, weightQuorum) : FHE.asEbool(true);
     }
 
     /// @notice Lets the members decrypt the current balance. Anyone may call it, e.g. after a deposit.

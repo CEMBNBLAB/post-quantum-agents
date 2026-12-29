@@ -694,12 +694,17 @@ components:
         signature: {type: string, maxLength: 4500}
         ref: {type: integer, minimum: 0, maximum: 1000000}
         handle: {type: string, pattern: "^0x[0-9a-fA-F]{64}$"}
+        executor: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
+        duressHandle: {type: string, pattern: "^0x[0-9a-fA-F]{64}$"}
+        duressProof: {type: string, pattern: "^0x[0-9a-fA-F]{2,8192}$"}
     MuaApprovalInput:
       type: object
       required: [position, signature]
       properties:
         position: {type: integer, minimum: 0, maximum: 4}
         signature: {type: string, maxLength: 4500}
+        duressHandle: {type: string, pattern: "^0x[0-9a-fA-F]{64}$"}
+        duressProof: {type: string, pattern: "^0x[0-9a-fA-F]{2,8192}$"}
     MuaTransactionInput:
       type: object
       required: [txHash, position, signature]
@@ -747,6 +752,8 @@ components:
         position: {type: integer}
         signature: {type: string}
         publicKey: {oneOf: [{type: string}, {type: "null"}]}
+        duressHandle: {oneOf: [{type: string}, {type: "null"}]}
+        duressProof: {oneOf: [{type: string}, {type: "null"}]}
     MuaPayment:
       type: object
       required: [id, nonce, to, value, deadline, note, txHash, approvals, ref, handle]
@@ -761,6 +768,7 @@ components:
         approvals: {type: array, items: {$ref: "#/components/schemas/MuaApproval"}}
         ref: {oneOf: [{type: integer}, {type: "null"}]}
         handle: {oneOf: [{type: string}, {type: "null"}]}
+        executor: {oneOf: [{type: string}, {type: "null"}]}
     MuaCircle:
       type: object
       required: [id, name, threshold, vault, members, payments, private, rotations, inviteExpiresAt]

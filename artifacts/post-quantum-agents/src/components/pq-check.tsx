@@ -1,7 +1,7 @@
 // Lets anyone holding the link check a payment's post-quantum signatures in their own browser.
 import { useState } from 'react';
 import { Check, ShieldCheck, X } from 'lucide-react';
-import type { MuaCircle, MuaPayment } from '@workspace/api-client-react';
+import type { MuaApproval, MuaCircle, MuaPayment } from '@workspace/api-client-react';
 import { fromBase64 } from '@workspace/hub-protocol';
 import { keyHash } from '@workspace/hub-protocol/circle';
 import { useLang } from '@/lib/i18n';
@@ -14,7 +14,7 @@ export function PqCheck({ circle, payment, verify }: {
   circle: MuaCircle;
   payment: MuaPayment;
   /** Verifies one signature over this payment's digest. */
-  verify: (publicKey: Uint8Array, signature: Uint8Array) => boolean;
+  verify: (publicKey: Uint8Array, signature: Uint8Array, approval: MuaApproval) => boolean;
 }) {
   const { t, num } = useLang();
   const [open, setOpen] = useState(false);
@@ -25,10 +25,10 @@ export function PqCheck({ circle, payment, verify }: {
     const signer = a.publicKey ?? member.publicKey;
     const key = fromBase64(signer);
     const signature = fromBase64(a.signature);
-    const valid = verify(key, signature);
+    const valid = verify(key, signature, a);
     const tampered = signature.slice();
     tampered[0] = tampered[0]! ^ 1;
-    return { position: a.position, name: member.name, code: fingerprint(signer), previous: signer !== member.publicKey, bytes: signature.length, valid, rejected: !verify(key, tampered) };
+    return { position: a.position, name: member.name, code: fingerprint(signer), previous: signer !== member.publicKey, bytes: signature.length, valid, rejected: !verify(key, tampered, a) };
   }) : [];
 
   return (

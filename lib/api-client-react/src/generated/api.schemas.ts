@@ -257,6 +257,12 @@ export interface MuaPaymentInput {
   ref?: number;
   /** @pattern ^0x[0-9a-fA-F]{64}$ */
   handle?: string;
+  /** @pattern ^0x[0-9a-fA-F]{40}$ */
+  executor?: string;
+  /** @pattern ^0x[0-9a-fA-F]{64}$ */
+  duressHandle?: string;
+  /** @pattern ^0x[0-9a-fA-F]{2,8192}$ */
+  duressProof?: string;
 }
 
 export interface MuaApprovalInput {
@@ -267,6 +273,10 @@ export interface MuaApprovalInput {
   position: number;
   /** @maxLength 4500 */
   signature: string;
+  /** @pattern ^0x[0-9a-fA-F]{64}$ */
+  duressHandle?: string;
+  /** @pattern ^0x[0-9a-fA-F]{2,8192}$ */
+  duressProof?: string;
 }
 
 export interface MuaTransactionInput {
@@ -320,6 +330,8 @@ export interface MuaApproval {
   position: number;
   signature: string;
   publicKey?: string | null;
+  duressHandle?: string | null;
+  duressProof?: string | null;
 }
 
 export interface MuaRotation {
@@ -344,6 +356,7 @@ export interface MuaPayment {
   approvals: MuaApproval[];
   ref: number | null;
   handle: string | null;
+  executor?: string | null;
 }
 
 export interface MuaCircle {

@@ -468,10 +468,13 @@ export const CreateMuaCircleResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 })),
   "ref": zod.union([zod.int(),zod.null()]),
-  "handle": zod.union([zod.string(),zod.null()])
+  "handle": zod.union([zod.string(),zod.null()]),
+  "executor": zod.union([zod.string(),zod.null()]).optional()
 })),
   "private": zod.boolean(),
   "rotations": zod.array(zod.object({
@@ -485,7 +488,9 @@ export const CreateMuaCircleResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 }))
 })),
   "inviteExpiresAt": zod.union([zod.string(),zod.null()])
@@ -523,10 +528,13 @@ export const GetMuaCircleResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 })),
   "ref": zod.union([zod.int(),zod.null()]),
-  "handle": zod.union([zod.string(),zod.null()])
+  "handle": zod.union([zod.string(),zod.null()]),
+  "executor": zod.union([zod.string(),zod.null()]).optional()
 })),
   "private": zod.boolean(),
   "rotations": zod.array(zod.object({
@@ -540,7 +548,9 @@ export const GetMuaCircleResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 }))
 })),
   "inviteExpiresAt": zod.union([zod.string(),zod.null()])
@@ -598,10 +608,13 @@ export const JoinMuaCircleResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 })),
   "ref": zod.union([zod.int(),zod.null()]),
-  "handle": zod.union([zod.string(),zod.null()])
+  "handle": zod.union([zod.string(),zod.null()]),
+  "executor": zod.union([zod.string(),zod.null()]).optional()
 })),
   "private": zod.boolean(),
   "rotations": zod.array(zod.object({
@@ -615,7 +628,9 @@ export const JoinMuaCircleResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 }))
 })),
   "inviteExpiresAt": zod.union([zod.string(),zod.null()])
@@ -681,10 +696,13 @@ export const ProposeMuaRotationResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 })),
   "ref": zod.union([zod.int(),zod.null()]),
-  "handle": zod.union([zod.string(),zod.null()])
+  "handle": zod.union([zod.string(),zod.null()]),
+  "executor": zod.union([zod.string(),zod.null()]).optional()
 })),
   "private": zod.boolean(),
   "rotations": zod.array(zod.object({
@@ -698,7 +716,9 @@ export const ProposeMuaRotationResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 }))
 })),
   "inviteExpiresAt": zod.union([zod.string(),zod.null()])
@@ -718,11 +738,15 @@ export const approveMuaRotationBodyPositionMax = 4;
 
 export const approveMuaRotationBodySignatureMax = 4500;
 
+export const approveMuaRotationBodyDuressHandleRegExp = new RegExp('^0x[0-9a-fA-F]{64}$');
+export const approveMuaRotationBodyDuressProofRegExp = new RegExp('^0x[0-9a-fA-F]{2,8192}$');
 
 
 export const ApproveMuaRotationBody = zod.object({
   "position": zod.int().min(approveMuaRotationBodyPositionMin).max(approveMuaRotationBodyPositionMax),
-  "signature": zod.string().max(approveMuaRotationBodySignatureMax)
+  "signature": zod.string().max(approveMuaRotationBodySignatureMax),
+  "duressHandle": zod.string().regex(approveMuaRotationBodyDuressHandleRegExp).optional(),
+  "duressProof": zod.string().regex(approveMuaRotationBodyDuressProofRegExp).optional()
 })
 
 export const ApproveMuaRotationResponse = zod.object({
@@ -749,10 +773,13 @@ export const ApproveMuaRotationResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 })),
   "ref": zod.union([zod.int(),zod.null()]),
-  "handle": zod.union([zod.string(),zod.null()])
+  "handle": zod.union([zod.string(),zod.null()]),
+  "executor": zod.union([zod.string(),zod.null()]).optional()
 })),
   "private": zod.boolean(),
   "rotations": zod.array(zod.object({
@@ -766,7 +793,9 @@ export const ApproveMuaRotationResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 }))
 })),
   "inviteExpiresAt": zod.union([zod.string(),zod.null()])
@@ -805,10 +834,13 @@ export const ApplyMuaRotationResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 })),
   "ref": zod.union([zod.int(),zod.null()]),
-  "handle": zod.union([zod.string(),zod.null()])
+  "handle": zod.union([zod.string(),zod.null()]),
+  "executor": zod.union([zod.string(),zod.null()]).optional()
 })),
   "private": zod.boolean(),
   "rotations": zod.array(zod.object({
@@ -822,7 +854,9 @@ export const ApplyMuaRotationResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 }))
 })),
   "inviteExpiresAt": zod.union([zod.string(),zod.null()])
@@ -874,10 +908,13 @@ export const SetMuaVaultResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 })),
   "ref": zod.union([zod.int(),zod.null()]),
-  "handle": zod.union([zod.string(),zod.null()])
+  "handle": zod.union([zod.string(),zod.null()]),
+  "executor": zod.union([zod.string(),zod.null()]).optional()
 })),
   "private": zod.boolean(),
   "rotations": zod.array(zod.object({
@@ -891,7 +928,9 @@ export const SetMuaVaultResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 }))
 })),
   "inviteExpiresAt": zod.union([zod.string(),zod.null()])
@@ -924,6 +963,9 @@ export const proposeMuaPaymentBodyRefMin = 0;
 export const proposeMuaPaymentBodyRefMax = 1000000;
 
 export const proposeMuaPaymentBodyHandleRegExp = new RegExp('^0x[0-9a-fA-F]{64}$');
+export const proposeMuaPaymentBodyExecutorRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
+export const proposeMuaPaymentBodyDuressHandleRegExp = new RegExp('^0x[0-9a-fA-F]{64}$');
+export const proposeMuaPaymentBodyDuressProofRegExp = new RegExp('^0x[0-9a-fA-F]{2,8192}$');
 
 
 export const ProposeMuaPaymentBody = zod.object({
@@ -935,7 +977,10 @@ export const ProposeMuaPaymentBody = zod.object({
   "position": zod.int().min(proposeMuaPaymentBodyPositionMin).max(proposeMuaPaymentBodyPositionMax),
   "signature": zod.string().max(proposeMuaPaymentBodySignatureMax),
   "ref": zod.int().min(proposeMuaPaymentBodyRefMin).max(proposeMuaPaymentBodyRefMax).optional(),
-  "handle": zod.string().regex(proposeMuaPaymentBodyHandleRegExp).optional()
+  "handle": zod.string().regex(proposeMuaPaymentBodyHandleRegExp).optional(),
+  "executor": zod.string().regex(proposeMuaPaymentBodyExecutorRegExp).optional(),
+  "duressHandle": zod.string().regex(proposeMuaPaymentBodyDuressHandleRegExp).optional(),
+  "duressProof": zod.string().regex(proposeMuaPaymentBodyDuressProofRegExp).optional()
 })
 
 export const ProposeMuaPaymentResponse = zod.object({
@@ -962,10 +1007,13 @@ export const ProposeMuaPaymentResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 })),
   "ref": zod.union([zod.int(),zod.null()]),
-  "handle": zod.union([zod.string(),zod.null()])
+  "handle": zod.union([zod.string(),zod.null()]),
+  "executor": zod.union([zod.string(),zod.null()]).optional()
 })),
   "private": zod.boolean(),
   "rotations": zod.array(zod.object({
@@ -979,7 +1027,9 @@ export const ProposeMuaPaymentResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 }))
 })),
   "inviteExpiresAt": zod.union([zod.string(),zod.null()])
@@ -999,11 +1049,15 @@ export const approveMuaPaymentBodyPositionMax = 4;
 
 export const approveMuaPaymentBodySignatureMax = 4500;
 
+export const approveMuaPaymentBodyDuressHandleRegExp = new RegExp('^0x[0-9a-fA-F]{64}$');
+export const approveMuaPaymentBodyDuressProofRegExp = new RegExp('^0x[0-9a-fA-F]{2,8192}$');
 
 
 export const ApproveMuaPaymentBody = zod.object({
   "position": zod.int().min(approveMuaPaymentBodyPositionMin).max(approveMuaPaymentBodyPositionMax),
-  "signature": zod.string().max(approveMuaPaymentBodySignatureMax)
+  "signature": zod.string().max(approveMuaPaymentBodySignatureMax),
+  "duressHandle": zod.string().regex(approveMuaPaymentBodyDuressHandleRegExp).optional(),
+  "duressProof": zod.string().regex(approveMuaPaymentBodyDuressProofRegExp).optional()
 })
 
 export const ApproveMuaPaymentResponse = zod.object({
@@ -1030,10 +1084,13 @@ export const ApproveMuaPaymentResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 })),
   "ref": zod.union([zod.int(),zod.null()]),
-  "handle": zod.union([zod.string(),zod.null()])
+  "handle": zod.union([zod.string(),zod.null()]),
+  "executor": zod.union([zod.string(),zod.null()]).optional()
 })),
   "private": zod.boolean(),
   "rotations": zod.array(zod.object({
@@ -1047,7 +1104,9 @@ export const ApproveMuaPaymentResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 }))
 })),
   "inviteExpiresAt": zod.union([zod.string(),zod.null()])
@@ -1100,10 +1159,13 @@ export const SetMuaTransactionResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 })),
   "ref": zod.union([zod.int(),zod.null()]),
-  "handle": zod.union([zod.string(),zod.null()])
+  "handle": zod.union([zod.string(),zod.null()]),
+  "executor": zod.union([zod.string(),zod.null()]).optional()
 })),
   "private": zod.boolean(),
   "rotations": zod.array(zod.object({
@@ -1117,7 +1179,9 @@ export const SetMuaTransactionResponse = zod.object({
   "approvals": zod.array(zod.object({
   "position": zod.int(),
   "signature": zod.string(),
-  "publicKey": zod.union([zod.string(),zod.null()]).optional()
+  "publicKey": zod.union([zod.string(),zod.null()]).optional(),
+  "duressHandle": zod.union([zod.string(),zod.null()]).optional(),
+  "duressProof": zod.union([zod.string(),zod.null()]).optional()
 }))
 })),
   "inviteExpiresAt": zod.union([zod.string(),zod.null()])

@@ -164,3 +164,97 @@ export const settleOffersDigest = (p: { vault: string; nonce: number; ref: numbe
     SETTLE_OFFERS_DOMAIN, word(CHAIN_ID), word(BigInt(p.vault)), word(BigInt(p.nonce)),
     word(BigInt(p.ref)), word(BigInt(p.offeredMask)), word(BigInt(p.deadline)),
   ));
+
+// --- PQAgentPrivateCircle v6: Silent duress approval & hidden voting weights ---
+
+const DURESS_PAYMENT_DOMAIN = keccak_256(utf8ToBytes('PQA_PRIVATE_PAYMENT_V6'));
+const DURESS_SETTLE_DOMAIN = keccak_256(utf8ToBytes('PQA_PRIVATE_SETTLE_OFFERS_V6'));
+const PREPARE_WEIGHTS_DOMAIN = keccak_256(utf8ToBytes('PQA_PRIVATE_PREPARE_WEIGHTS_V1'));
+const ACTIVATE_WEIGHTS_DOMAIN = keccak_256(utf8ToBytes('PQA_PRIVATE_ACTIVATE_WEIGHTS_V1'));
+const CLEAR_WEIGHTS_DOMAIN = keccak_256(utf8ToBytes('PQA_PRIVATE_CLEAR_WEIGHTS_V1'));
+
+/** Per-member payment approval digest binding member index and encrypted duress handle; matches PQAgentPrivateCircle.paymentApprovalDigest. */
+export const paymentApprovalDigest = (p: {
+  vault: string;
+  nonce: number;
+  ref: number;
+  to: string;
+  handle: string;
+  deadline: number;
+  member: number;
+  duressHandle: string;
+}) =>
+  keccak_256(concatBytes(
+    DURESS_PAYMENT_DOMAIN,
+    word(CHAIN_ID),
+    word(BigInt(p.vault)),
+    word(BigInt(p.nonce)),
+    word(BigInt(p.ref)),
+    word(BigInt(p.to)),
+    word(BigInt(p.handle)),
+    word(BigInt(p.deadline)),
+    word(BigInt(p.member)),
+    word(BigInt(p.duressHandle)),
+  ));
+
+/** Per-member counter-offer settlement digest binding member index and encrypted duress handle; matches PQAgentPrivateCircle.settleApprovalDigest. */
+export const settleApprovalDigest = (p: {
+  vault: string;
+  nonce: number;
+  ref: number;
+  offeredMask: number;
+  deadline: number;
+  member: number;
+  duressHandle: string;
+}) =>
+  keccak_256(concatBytes(
+    DURESS_SETTLE_DOMAIN,
+    word(CHAIN_ID),
+    word(BigInt(p.vault)),
+    word(BigInt(p.nonce)),
+    word(BigInt(p.ref)),
+    word(BigInt(p.offeredMask)),
+    word(BigInt(p.deadline)),
+    word(BigInt(p.member)),
+    word(BigInt(p.duressHandle)),
+  ));
+
+/** Proposing encrypted member voting weights and quorum; matches PQAgentPrivateCircle.prepareWeightsDigest. */
+export const prepareWeightsDigest = (vault: string, weightHandles: string[], quorumHandle: string) =>
+  keccak_256(concatBytes(
+    PREPARE_WEIGHTS_DOMAIN,
+    word(CHAIN_ID),
+    word(BigInt(vault)),
+    keccak_256(concatBytes(...weightHandles.map((h) => word(BigInt(h))))),
+    word(BigInt(quorumHandle)),
+  ));
+
+/** Activating a proposed hidden voting weights configuration; matches PQAgentPrivateCircle.activateWeightsDigest. */
+export const activateWeightsDigest = (p: {
+  vault: string;
+  nonce: number;
+  proposalId: number;
+  weightHandles: string[];
+  quorumHandle: string;
+  deadline: number;
+}) =>
+  keccak_256(concatBytes(
+    ACTIVATE_WEIGHTS_DOMAIN,
+    word(CHAIN_ID),
+    word(BigInt(p.vault)),
+    word(BigInt(p.nonce)),
+    word(BigInt(p.proposalId)),
+    keccak_256(concatBytes(...p.weightHandles.map((h) => word(BigInt(h))))),
+    word(BigInt(p.quorumHandle)),
+    word(BigInt(p.deadline)),
+  ));
+
+/** Disabling hidden voting weights; matches PQAgentPrivateCircle.clearWeightsDigest. */
+export const clearWeightsDigest = (p: { vault: string; nonce: number; deadline: number }) =>
+  keccak_256(concatBytes(
+    CLEAR_WEIGHTS_DOMAIN,
+    word(CHAIN_ID),
+    word(BigInt(p.vault)),
+    word(BigInt(p.nonce)),
+    word(BigInt(p.deadline)),
+  ));

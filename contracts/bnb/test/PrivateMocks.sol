@@ -16,7 +16,7 @@ contract MockFheExecutor {
         return bytes32((seq << 80) | (uint256(uint8(t)) << 8));
     }
 
-    /// Encodes a test plaintext into an externalEuint64 handle: upper bits carry the test uint64 value.
+    /// Encodes a test plaintext into an externalEuint64/externalEbool handle: upper bits carry the test uint64 value.
     function verifyInput(
         bytes32 inputHandle,
         address,
@@ -35,12 +35,47 @@ contract MockFheExecutor {
         boolOf[result] = ct != 0;
     }
 
+    function fheAdd(bytes32 lhs, bytes32 rhs, bytes1 scalarByte) external returns (bytes32 result) {
+        uint64 a = valueOf[lhs];
+        uint64 b = scalarByte == 0x01 ? uint64(uint256(rhs)) : valueOf[rhs];
+        result = _newHandle(FheType.Uint64);
+        unchecked {
+            valueOf[result] = a + b;
+        }
+    }
+
     function fheLe(bytes32 lhs, bytes32 rhs, bytes1 scalarByte) external returns (bytes32 result) {
         uint64 a = valueOf[lhs];
         uint64 b = scalarByte == 0x01 ? uint64(uint256(rhs)) : valueOf[rhs];
         result = _newHandle(FheType.Bool);
         boolOf[result] = a <= b;
         valueOf[result] = a <= b ? 1 : 0;
+    }
+
+    function fheGe(bytes32 lhs, bytes32 rhs, bytes1 scalarByte) external returns (bytes32 result) {
+        uint64 a = valueOf[lhs];
+        uint64 b = scalarByte == 0x01 ? uint64(uint256(rhs)) : valueOf[rhs];
+        result = _newHandle(FheType.Bool);
+        boolOf[result] = a >= b;
+        valueOf[result] = a >= b ? 1 : 0;
+    }
+
+    function fheBitAnd(bytes32 lhs, bytes32 rhs, bytes1 scalarByte) external returns (bytes32 result) {
+        bool a = boolOf[lhs];
+        bool b = scalarByte == 0x01 ? (uint256(rhs) != 0) : boolOf[rhs];
+        bool r = a && b;
+        result = _newHandle(FheType.Bool);
+        boolOf[result] = r;
+        valueOf[result] = r ? 1 : 0;
+    }
+
+    function fheBitOr(bytes32 lhs, bytes32 rhs, bytes1 scalarByte) external returns (bytes32 result) {
+        bool a = boolOf[lhs];
+        bool b = scalarByte == 0x01 ? (uint256(rhs) != 0) : boolOf[rhs];
+        bool r = a || b;
+        result = _newHandle(FheType.Bool);
+        boolOf[result] = r;
+        valueOf[result] = r ? 1 : 0;
     }
 
     function fheNot(bytes32 ct) external returns (bytes32 result) {
@@ -68,7 +103,8 @@ contract MockFheExecutor {
 
     function fheIfThenElse(bytes32 control, bytes32 ifTrue, bytes32 ifFalse) external returns (bytes32 result) {
         bool c = boolOf[control];
-        result = _newHandle(FheType.Uint64);
+        FheType t = FheType(uint8(uint256(ifTrue) >> 8));
+        result = _newHandle(t);
         valueOf[result] = c ? valueOf[ifTrue] : valueOf[ifFalse];
         boolOf[result] = c ? boolOf[ifTrue] : boolOf[ifFalse];
     }

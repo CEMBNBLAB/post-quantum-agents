@@ -12,8 +12,9 @@ import {
 } from "@workspace/api-zod";
 import { fromBase64 } from "@workspace/hub-protocol";
 import {
-  keyHash, transactionRecordDigest, vaultRecordDigest, verifyDigest, verifyKemKey, verifyPayment, verifyPrivatePayment, verifyRotation,
+  keyHash, transactionRecordDigest, vaultRecordDigest, verifyDigest, verifyKemKey, verifyRotation,
 } from "@workspace/hub-protocol/circle";
+import { hasValidV6ApprovalFields, hasValidV6ProposalFields, signedByMember } from "../lib/muaVerify";
 import { requireSameOrigin } from "../lib/hubSession";
 import { isAcceptableNote } from "../lib/security";
 
@@ -65,7 +66,10 @@ async function view(id: string) {
     })),
     payments: payments.map((p) => ({
       id: p.id, nonce: p.nonce, to: p.recipient, value: p.value, deadline: p.deadline, note: p.note, txHash: p.txHash, ref: p.ref, handle: p.handle,
-      approvals: approvals.filter((a) => a.paymentId === p.id).map(({ position, signature, publicKey }) => ({ position, signature, publicKey })),
+      executor: p.executor ?? null,
+      approvals: approvals.filter((a) => a.paymentId === p.id).map(({ position, signature, publicKey, duressHandle, duressProof }) => ({
+        position, signature, publicKey, duressHandle: duressHandle ?? null, duressProof: duressProof ?? null,
+      })),
     })),
   };
 }
@@ -107,23 +111,6 @@ async function readWords(vault: string, signature: string): Promise<string[]> {
   if (!result) throw new Error("rpc_failed");
   const words = result.slice(2).match(/.{64}/g) ?? [];
   return words.slice(2).map((w) => "0x" + w.toLowerCase());
-}
-
-/** Open circles sign the amount; private circles sign the handle of the encrypted amount. */
-function signedByMember(
-  publicKey: string,
-  signature: string,
-  isPrivate: boolean,
-  p: { vault: string; nonce: number; to: string; value: string; deadline: number; ref?: number | null; handle?: string | null },
-) {
-  try {
-    const key = fromBase64(publicKey);
-    const sig = fromBase64(signature);
-    if (!isPrivate) return verifyPayment(key, sig, p);
-    return p.ref != null && !!p.handle && verifyPrivatePayment(key, sig, { ...p, ref: p.ref, handle: p.handle });
-  } catch {
-    return false;
-  }
 }
 
 router.use("/mua", requireSameOrigin);
@@ -213,22 +200,31 @@ router.post("/mua/circles/:circleId/payments", async (req, res): Promise<void> =
   const circle = await findCircle(id);
   if (!circle) return fail(res, 404, "not_found");
   if (!circle.vault) return fail(res, 409, "no_vault");
-  const { position, signature, nonce, to, deadline, note, ref, handle } = body.data;
+  const { position, signature, nonce, to, deadline, note, ref, handle, executor, duressHandle, duressProof } = body.data;
+  // v6 private payments bind every approval's encrypted duress proof to a designated executor address.
+  if (!hasValidV6ProposalFields(circle.private, { executor, duressHandle, duressProof })) {
+    return fail(res, 400, "invalid_input");
+  }
   // A private circle never tells the server an amount.
   const value = circle.private ? "0" : body.data.value;
   const now = Math.floor(Date.now() / 1000);
   if (deadline < now || deadline > now + WEEK) return fail(res, 400, "bad_deadline");
   if (!isAcceptableNote(note)) return fail(res, 400, "note_not_encrypted");
   const member = (await membersOf(id))[position];
-  if (!member || !signedByMember(member.publicKey, signature, circle.private, { vault: circle.vault, nonce, to, value, deadline, ref, handle })) {
+  if (!member || !signedByMember(member.publicKey, signature, circle.private, {
+    vault: circle.vault, nonce, to, value, deadline, ref, handle, position, duressHandle, duressProof,
+  })) {
     return fail(res, 401, "bad_signature");
   }
   const [{ n }] = await db.select({ n: count() }).from(muaPaymentsTable).where(eq(muaPaymentsTable.circleId, id));
   if (n >= MAX_PAYMENTS) return fail(res, 403, "quota_exceeded");
   await db.transaction(async (tx) => {
     const [payment] = await tx.insert(muaPaymentsTable)
-      .values({ circleId: id, nonce, recipient: to, value, deadline, note, ref, handle }).returning();
-    await tx.insert(muaApprovalsTable).values({ paymentId: payment!.id, position, signature, publicKey: member.publicKey });
+      .values({ circleId: id, nonce, recipient: to, value, deadline, note, ref, handle, executor: executor ?? null }).returning();
+    await tx.insert(muaApprovalsTable).values({
+      paymentId: payment!.id, position, signature, publicKey: member.publicKey,
+      duressHandle: duressHandle ?? null, duressProof: duressProof ?? null,
+    });
   });
   await send(res, id);
 });
@@ -248,14 +244,21 @@ router.post("/mua/circles/:circleId/payments/:paymentId/approvals", async (req, 
   const circle = await findCircle(id);
   const payment = circle && (await findPayment(id, req.params.paymentId));
   if (!circle?.vault || !payment) return fail(res, 404, "not_found");
-  const { position, signature } = body.data;
+  const { position, signature, duressHandle, duressProof } = body.data;
+  if (!hasValidV6ApprovalFields(Boolean(payment.executor), { duressHandle, duressProof })) {
+    return fail(res, 400, "invalid_input");
+  }
   const member = (await membersOf(id))[position];
   const signed = {
     vault: circle.vault, nonce: payment.nonce, to: payment.recipient, value: payment.value,
     deadline: payment.deadline, ref: payment.ref, handle: payment.handle,
+    position, duressHandle: duressHandle ?? null, duressProof: duressProof ?? null,
   };
   if (!member || !signedByMember(member.publicKey, signature, circle.private, signed)) return fail(res, 401, "bad_signature");
-  await db.insert(muaApprovalsTable).values({ paymentId: payment.id, position, signature, publicKey: member.publicKey }).onConflictDoNothing();
+  await db.insert(muaApprovalsTable).values({
+    paymentId: payment.id, position, signature, publicKey: member.publicKey,
+    duressHandle: duressHandle ?? null, duressProof: duressProof ?? null,
+  }).onConflictDoNothing();
   await send(res, id);
 });
 

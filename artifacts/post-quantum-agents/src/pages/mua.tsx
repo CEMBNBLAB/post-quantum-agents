@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Lock, Scale, ShieldCheck } from 'lucide-react';
+import { Lock, Scale, ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react';
 import { useCreateMuaCircle } from '@workspace/api-client-react';
 import { toBase64 } from '@workspace/hub-protocol';
 import { Field } from '@/components/field';
@@ -63,11 +63,23 @@ export default function MuaPage() {
         <div className="wrap grid gap-8 py-10 lg:grid-cols-2 lg:items-center lg:py-14">
           <div>
             <h1 className="display text-4xl sm:text-6xl">{t('Shared Wallets', 'Ortak Cüzdanlar', '共享钱包')}</h1>
-            <p className="mt-2 text-lg font-bold">{t('Shared Wallets, guarded by Mua (v5)', 'Mua’nın koruduğu Ortak Cüzdanlar (v5)', 'Mua 守护的共享钱包（v5）')}</p>
+            <p className="mt-2 text-lg font-bold">{t('Shared Wallets, guarded by Mua (v6)', 'Mua’nın koruduğu Ortak Cüzdanlar (v6)', 'Mua 守护的共享钱包（v6）')}</p>
             <p className="mt-4 max-w-[52ch] text-lg leading-relaxed">{t('A shared wallet is one that several people control together: a transfer goes out only when enough of them approve it, and amounts can be kept private with Zama FHE.', 'Ortak cüzdan, birkaç kişinin birlikte yönettiği cüzdandır: transfer ancak yeterli sayıda kişi onaylayınca çıkar; tutarlar Zama FHE ile gizli tutulabilir.', '共享钱包由多人共同管理：只有获得足够多成员批准后，转账才会发出；金额可通过 Zama FHE 保密。')}</p>
             <p className="mt-3 max-w-[52ch] text-sm leading-relaxed">{t('Good for a trip fund, a club or a small team. Friends sign in their browser, without a wallet or gas. BSC testnet only; the contract is unaudited, so never send real BNB.', 'Tatil kumbarası, topluluk ya da küçük ekipler için. Arkadaşların cüzdan ve gas olmadan, tarayıcıda imzalar. Yalnızca BSC testneti; sözleşme denetlenmedi, asla gerçek BNB gönderme.', '适合旅行基金、社团或小团队。朋友们无需钱包或 Gas，就能在浏览器中签名。仅限 BSC 测试网；合约未经审计，切勿发送真实 BNB。')}</p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Link href="/mua/sandbox" className="btn btn-ink" data-testid="link-mua-sandbox">
+                <Sparkles className="size-4" aria-hidden="true" />
+                {t('Try 30-Second Judge Sandbox (No Wallet)', '30 Saniyelik Jüri Test Ortamı (Cüzdansız)', '体验 30 秒评委沙盒（无需钱包）')}
+              </Link>
+              <Link href="/mua/judges" className="btn btn-line">
+                {t('Judges Proof (v6 Testnet)', 'Jüri Kanıtları (v6 Testnet)', '评委验证（v6 测试网）')}
+              </Link>
+              <a href="https://testnet.bscscan.com/address/0xE3a23153AA3BCFbc8b0f0cd887E5a9819A1fa00C" target="_blank" rel="noopener noreferrer" className="btn btn-line">
+                {t('Verified v6 Vault', 'Doğrulanmış v6 Kasası', '已验证 v6 金库')}
+              </a>
+            </div>
           </div>
-          <MuaSays mood="hello">{t('Hi, I’m Mua! I guard your circle’s vault — now with encrypted spending limits and sealed counter-offers.', 'Merhaba, ben Mua! Kasanı ben beklerim — artık şifreli harcama limiti ve kapalı karşı tekliflerle.', '嗨，我是 Mua！我守护你们圈子的金库——现已支持加密支出限额与密封还价。')}</MuaSays>
+          <MuaSays mood="hello">{t('Hi, I’m Mua! I guard your circle’s vault — with silent duress protection, hidden voting weights, private funding proofs, encrypted limits, and sealed counter-offers.', 'Merhaba, ben Mua! Kasanı ben beklerim — sessiz baskı koruması, gizli oy ağırlıkları, özel fonlama kanıtı, şifreli limit ve kapalı karşı tekliflerle.', '嗨，我是 Mua！我守护你们圈子的金库——支持静默胁迫保护、隐藏投票权重、私密资金证明、加密限额与密封还价。')}</MuaSays>
         </div>
       </div>
 
@@ -158,6 +170,8 @@ export default function MuaPage() {
                 <li>• {t('Vault balance after payments, payment amounts, and the active spending limit (members only).', 'Ödeme sonrası kasa bakiyesi, ödeme tutarları ve aktif harcama limiti (yalnızca üyeler).', '付款后的金库余额、付款金额及生效中的支出限额（仅成员可见）。')}</li>
                 <li>• {t('The over-limit needsMore flag (members only).', 'Limit aşımı bayrağı needsMore (yalnızca üyeler).', '超限标记 needsMore（仅成员可见）。')}</li>
                 <li>• {t('Each member’s sealed counter-offer ceiling (only that submitting member).', 'Her üyenin kapalı karşı teklif tavanı (yalnızca teklifi veren üye).', '每位成员的密封还价上限（仅提交该上限的成员本人可见）。')}</li>
+                <li>• {t('Silent duress approval bit and members-only duress alert (v6): coerced approvals silently send 0 while looking identical on chain.', 'Sessiz baskı onay biti ve yalnızca üyelere açık baskı uyarısı (v6): zorla alınan onaylar zincirde aynı görünürken sessizce 0 gönderir.', '静默胁迫批准位与仅限成员可见的胁迫警报（v6）：受胁迫批准在链上外观一致，但实际静默转出 0。')}</li>
+                <li>• {t('Optional hidden voting weights and encrypted quorum (v6), plus recipient-only private proof of funding without revealing vault balance.', 'İsteğe bağlı gizli oy ağırlıkları ve şifreli yeter sayı (v6) ile kasa bakiyesini açıklamadan yalnızca alıcıya özel fonlama kanıtı.', '可选隐藏投票权重与加密法定门槛（v6），以及在不泄露金库余额前提下的收款方专属资金证明。')}</li>
               </ul>
             </div>
             <div>

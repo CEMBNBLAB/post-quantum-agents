@@ -27,6 +27,8 @@ const SdkPage = lazy(() => import('@/pages/sdk'));
 const DevelopersPage = lazy(() => import('@/pages/developers'));
 const MuaPage = lazy(() => import('@/pages/mua'));
 const MuaCirclePage = lazy(() => import('@/pages/mua-circle'));
+const MuaSandboxPage = lazy(() => import('@/pages/mua-sandbox'));
+const MuaJudgesPage = lazy(() => import('@/pages/mua-judges'));
 const ProfilePage = lazy(() => import('@/pages/profile'));
 const BurnsPage = lazy(() => import('@/pages/burns'));
 const NftPage = lazy(() => import('@/pages/nft'));
@@ -84,6 +86,12 @@ function App() {
                 </Route>
                 <Route path="/mua">
                   <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><MuaPage /></Suspense>
+                </Route>
+                <Route path="/mua/judges">
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><MuaJudgesPage /></Suspense>
+                </Route>
+                <Route path="/mua/sandbox">
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><MuaSandboxPage /></Suspense>
                 </Route>
                 <Route path="/mua/:id">
                   <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><MuaCirclePage /></Suspense>

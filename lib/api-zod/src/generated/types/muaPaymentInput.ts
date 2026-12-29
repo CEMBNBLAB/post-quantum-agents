@@ -37,4 +37,10 @@ export interface MuaPaymentInput {
   ref?: number;
   /** @pattern ^0x[0-9a-fA-F]{64}$ */
   handle?: string;
+  /** @pattern ^0x[0-9a-fA-F]{40}$ */
+  executor?: string;
+  /** @pattern ^0x[0-9a-fA-F]{64}$ */
+  duressHandle?: string;
+  /** @pattern ^0x[0-9a-fA-F]{2,8192}$ */
+  duressProof?: string;
 }

@@ -10,4 +10,6 @@ export interface MuaApproval {
   position: number;
   signature: string;
   publicKey?: string | null;
+  duressHandle?: string | null;
+  duressProof?: string | null;
 }

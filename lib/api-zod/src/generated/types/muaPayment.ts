@@ -18,4 +18,5 @@ export interface MuaPayment {
   approvals: MuaApproval[];
   ref: number | null;
   handle: string | null;
+  executor?: string | null;
 }
