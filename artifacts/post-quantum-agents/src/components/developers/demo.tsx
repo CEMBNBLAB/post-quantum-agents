@@ -1,13 +1,14 @@
 // A simulated wallet with real local ML-DSA-65 signatures. Nothing is sent to any chain or server.
 import { useState } from 'react';
-import { generateMlDsa65KeyPair, publicKeyHash, signAgentPayment, signUnfreezeVault, verifyMlDsa65, type Hex, type PqKeyPair, type SignedWalletAction } from '@qpagents/sdk';
-import { DEMO_POLICY, DEMO_START, DEMO_UNKNOWN, ETH, demoPay, demoUnfreeze, formatTbnb, parseTbnb, type DemoOutcome, type DemoReason } from '@/lib/agent-demo';
+import { encodeSetMaxStrikes, generateMlDsa65KeyPair, publicKeyHash, signAgentContractCall, signAgentPayment, signAgentTokenPayment, signUnfreezeVault, verifyMlDsa65, type Hex, type PqKeyPair, type SignedWalletAction } from '@qpagents/sdk';
+import {
+  DEMO_POLICY, DEMO_START, DEMO_TOKEN_POLICY, DEMO_UNKNOWN, DEMO_USDT, DEMO_VAULT, DEMO_WALLET, ETH,
+  demoDeposit, demoDepositData, demoPay, demoPayToken, demoSelfCall, demoUnfreeze, formatTbnb, parseTbnb, type DemoOutcome, type DemoReason, type DemoState,
+} from '@/lib/agent-demo';
 import { useLang } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
-const DEMO_WALLET = '0x1111111111111111111111111111111111111111';
-
-type Entry = { id: number; digest: Hex; verified: boolean; amount: string; target: string } & ({ outcome: DemoOutcome } | { outcome: { kind: 'unfrozen' } });
+type Entry = { id: number; digest: Hex; verified: boolean; amount: string; unit: 'tBNB' | 'USDT' } & ({ outcome: DemoOutcome } | { outcome: { kind: 'unfrozen' } });
 
 const checked = (action: SignedWalletAction, keys: PqKeyPair) =>
   verifyMlDsa65(keys.publicKey, action.digest, Uint8Array.from(atob(action.relayPayload.signature), (c) => c.charCodeAt(0)));
@@ -23,17 +24,40 @@ export function AgentPaymentDemo() {
   const [error, setError] = useState<'amount' | 'address' | null>(null);
   const next = (feed[0]?.id ?? 0) + 1;
 
+  function record(action: SignedWalletAction, signer: PqKeyPair, next_: DemoState, entry: Pick<Entry, 'amount' | 'unit' | 'outcome'>) {
+    setState(next_);
+    setFeed([{ id: next, digest: action.digest, verified: checked(action, signer), ...entry } as Entry, ...feed].slice(0, 12));
+  }
+  const agentContext = () => ({ account: DEMO_WALLET, keys: keys.agent, agentNonce: state.nonce });
+
   function pay(target: string, value: bigint) {
-    const action = signAgentPayment({ account: DEMO_WALLET, keys: keys.agent, agentNonce: state.nonce, target, value });
+    const action = signAgentPayment({ ...agentContext(), target, value });
     const result = demoPay(state, target, value);
-    setState(result.state);
-    setFeed([{ id: next, digest: action.digest, verified: checked(action, keys.agent), amount: formatTbnb(value), target, outcome: result.outcome }, ...feed].slice(0, 12));
+    record(action, keys.agent, result.state, { amount: formatTbnb(value), unit: 'tBNB', outcome: result.outcome });
+  }
+
+  function payToken(amount: bigint) {
+    const action = signAgentTokenPayment({ ...agentContext(), token: DEMO_USDT, to: DEMO_POLICY.shop, amount });
+    const result = demoPayToken(state, DEMO_POLICY.shop, amount);
+    record(action, keys.agent, result.state, { amount: formatTbnb(amount), unit: 'USDT', outcome: result.outcome });
+  }
+
+  function deposit(amount: bigint) {
+    const action = signAgentContractCall({ ...agentContext(), target: DEMO_VAULT, data: demoDepositData(amount), approvalAmount: amount });
+    const result = demoDeposit(state, amount);
+    record(action, keys.agent, result.state, { amount: formatTbnb(amount), unit: 'USDT', outcome: result.outcome });
+  }
+
+  /** A compromised agent trying to switch off the circuit breaker. */
+  function selfCall() {
+    const action = signAgentContractCall({ ...agentContext(), target: DEMO_WALLET, data: encodeSetMaxStrikes(0) });
+    const result = demoSelfCall(state);
+    record(action, keys.agent, result.state, { amount: '', unit: 'tBNB', outcome: result.outcome });
   }
 
   function unfreeze() {
     const action = signUnfreezeVault({ account: DEMO_WALLET, keys: keys.owner, recoveryNonce: state.recoveryNonce });
-    setState(demoUnfreeze(state));
-    setFeed([{ id: next, digest: action.digest, verified: checked(action, keys.owner), amount: '', target: '', outcome: { kind: 'unfrozen' as const } }, ...feed].slice(0, 12));
+    record(action, keys.owner, demoUnfreeze(state), { amount: '', unit: 'tBNB', outcome: { kind: 'unfrozen' } });
   }
 
   function reset() {
@@ -56,11 +80,13 @@ export function AgentPaymentDemo() {
     TARGET_NOT_ALLOWED: t('recipient not allowed', 'alıcı izinli değil', '收款地址不在允许范围内'),
     OVER_LIMIT: t('over the per-payment limit', 'işlem başı limitin üstünde', '超过单笔限额'),
     OVER_PERIOD_LIMIT: t('over the 24 hour cap', '24 saatlik tavanın üstünde', '超过 24 小时上限'),
+    CALL_NOT_ALLOWED: t('that call is not on the list; an agent can never call the wallet itself', 'bu çağrı listede yok; ajan cüzdanın kendisini asla çağıramaz', '该调用不在允许列表中；代理永远不能调用钱包本身'),
   };
   const describe = (e: Entry): { title: string; body: string; tone: string } => {
     const o = e.outcome;
     if (o.kind === 'unfrozen') return { title: t('Vault unfrozen', 'Kasa dondurması kaldırıldı', '金库已解冻'), body: t('The owner key signed the unfreeze. Strikes are cleared.', 'Sahip anahtarı dondurmayı kaldırmayı imzaladı. İhlaller sıfırlandı.', '所有者密钥签署了解冻操作。违规记次已清零。'), tone: 'border-teal' };
-    if (o.kind === 'paid') return { title: t(`Paid ${e.amount} tBNB`, `${e.amount} tBNB ödendi`, `已支付 ${e.amount} tBNB`), body: t('Within the limits, to an allowed recipient.', 'Limitler içinde, izinli bir alıcıya.', '在限额内，且收款地址在允许范围内。'), tone: 'border-teal' };
+    if (o.kind === 'paid') return { title: t(`Paid ${e.amount} ${e.unit}`, `${e.amount} ${e.unit} ödendi`, `已支付 ${e.amount} ${e.unit}`), body: t('Within the limits, to an allowed recipient.', 'Limitler içinde, izinli bir alıcıya.', '在限额内，且收款地址在允许范围内。'), tone: 'border-teal' };
+    if (o.kind === 'deposited') return { title: t(`deposit() of ${e.amount} USDT`, `${e.amount} USDT için deposit()`, `调用 deposit() 存入 ${e.amount} USDT`), body: t('Approved exactly that amount, the contract took it, and the approval was set back to 0.', 'Tam bu tutar kadar izin verildi, sözleşme tutarı aldı ve izin tekrar 0 yapıldı.', '仅授权该金额，合约取走后，授权额度重置为 0。'), tone: 'border-teal' };
     if (o.kind === 'refused') return { title: t('Refused: vault is frozen', 'Reddedildi: kasa donduruldu', '已拒绝：金库处于冻结状态'), body: t('A frozen vault pays nothing until it is unfrozen.', 'Dondurulmuş kasa, dondurma kaldırılana kadar ödeme yapmaz.', '冻结的金库在解冻前不会支付任何款项。'), tone: 'border-madder' };
     return o.frozeNow
       ? { title: t('Alert: vault auto-frozen', 'Uyarı: kasa otomatik donduruldu', '警报：金库已自动冻结'), body: t(`Strike ${DEMO_POLICY.maxStrikes} of ${DEMO_POLICY.maxStrikes}: ${reason[o.reason]}. Nothing was paid.`, `${DEMO_POLICY.maxStrikes}/${DEMO_POLICY.maxStrikes}. ihlal: ${reason[o.reason]}. Hiçbir şey ödenmedi.`, `第 ${DEMO_POLICY.maxStrikes}/${DEMO_POLICY.maxStrikes} 次违规：${reason[o.reason]}。未支付任何款项。`), tone: 'border-madder bg-madder text-paper' }
@@ -72,6 +98,10 @@ export function AgentPaymentDemo() {
     ['balance', t('Demo balance', 'Demo bakiyesi', '演示余额'), `${formatTbnb(state.balance)} tBNB`],
     ['spent', t('Spent / 24 h cap', 'Harcanan / 24 saat tavanı', '已用 / 24 小时上限'), `${formatTbnb(state.spent)} / ${formatTbnb(DEMO_POLICY.daily)}`],
     ['limit', t('Per payment', 'İşlem başı', '单笔限额'), `${formatTbnb(DEMO_POLICY.perPayment)} tBNB`],
+    ['usdt', t('Test USDT balance', 'Test USDT bakiyesi', '测试 USDT 余额'), `${formatTbnb(state.usdt)} USDT`],
+    ['usdt-spent', t('USDT used / 24 h cap', 'Harcanan USDT / 24 saat tavanı', 'USDT 已用 / 24 小时上限'), `${formatTbnb(state.usdtSpent)} / ${formatTbnb(DEMO_TOKEN_POLICY.daily)}`],
+    ['deposited', t('In the vault contract', 'Vault sözleşmesinde', '金库合约内'), `${formatTbnb(state.deposited)} USDT`],
+    ['allowance', t('Open approval', 'Açık izin', '当前授权额度'), `${formatTbnb(state.allowance)} USDT`],
     ['strikes', t('Strikes', 'İhlal', '违规记次'), `${state.strikes}/${DEMO_POLICY.maxStrikes}`],
   ];
 
@@ -96,6 +126,9 @@ export function AgentPaymentDemo() {
             <button type="button" className={button} onClick={() => pay(DEMO_POLICY.shop, ETH / 20n)} data-testid="button-demo-pay">{t('1. Pay 0.05 tBNB to the allowed shop', '1. İzinli mağazaya 0,05 tBNB öde', '1. 向允许的商户支付 0.05 tBNB')}</button>
             <button type="button" className={button} onClick={() => pay(DEMO_POLICY.shop, ETH / 5n)} data-testid="button-demo-over">{t('2. Try 0.20 tBNB, over the limit', '2. Limitin üstünde 0,20 tBNB dene', '2. 尝试超限支付 0.20 tBNB')}</button>
             <button type="button" className={button} onClick={() => pay(DEMO_UNKNOWN, ETH / 20n)} data-testid="button-demo-unknown">{t('3. Try an unknown recipient', '3. Tanınmayan bir alıcı dene', '3. 尝试向未知地址支付')}</button>
+            <button type="button" className={button} onClick={() => payToken(5n * ETH)} data-testid="button-demo-token">{t('4. Pay 5 USDT (BEP-20) to the shop', '4. Mağazaya 5 USDT (BEP-20) öde', '4. 向商户支付 5 USDT（BEP-20）')}</button>
+            <button type="button" className={button} onClick={() => deposit(8n * ETH)} data-testid="button-demo-deposit">{t('5. Call the allowed deposit() with 8 USDT', '5. İzinli deposit() çağrısını 8 USDT ile yap', '5. 用 8 USDT 调用允许的 deposit()')}</button>
+            <button type="button" className={button} onClick={selfCall} data-testid="button-demo-self">{t('6. Try to make the wallet call itself', '6. Cüzdana kendini çağırtmayı dene', '6. 尝试让钱包调用自身')}</button>
           </div>
           <form onSubmit={custom} className="space-y-2 border-2 border-ink p-3">
             <p className="text-sm font-bold">{t('Your own payment', 'Kendi ödemen', '自定义支付')}</p>

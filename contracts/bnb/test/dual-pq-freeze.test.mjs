@@ -74,11 +74,11 @@ async function setup({ limit = 100n, periodLimit = 200n, guardian = false } = {}
   return { net, owner, agent, ward, account, execute, self, add, signed, checked, state, agentNonce, freeze, unfreezeArgs, recoverArgs, coldArgs, requestArgs };
 }
 
-test('a new v6 wallet has no cold key, allows three strikes and is not frozen', async () => {
+test('a new v7 wallet has no cold key, allows three strikes and is not frozen', async () => {
   const { account } = await setup();
   assert.deepEqual(
     [await account.call('VERSION'), await account.call('slhDsaPublicKey'), await account.call('maxStrikes'), await account.call('strikeCount'), await account.call('vaultFrozen'), await account.call('recoveryNonce')],
-    [6n, ethers.ZeroHash, 3n, 0n, false, 0n]);
+    [7n, ethers.ZeroHash, 3n, 0n, false, 0n]);
 });
 
 test('the 0x72 mock accepts exactly 7,920 bytes', async () => {
@@ -597,8 +597,10 @@ test('the relayer list names every published runtime, including the first v6', (
   const read = (path) => readFileSync(new URL(`../../../artifacts/${path}`, import.meta.url), 'utf8');
   const codes = JSON.parse(read('api-server/src/lib/account-code.ts').match(/ACCOUNT_CODE = (\{.*?\}) as const/)[1]);
   const runtime = (file, name) => ethers.keccak256(read(`post-quantum-agents/src/lib/onchain/${file}`).match(new RegExp(`const ${name} = '(0x[0-9a-f]+)'`))[1]);
-  assert.deepEqual(Object.keys(codes), ['v6', 'v6Initial', 'v5', 'v4', 'v3', 'v2', 'v1']);
-  assert.equal(codes.v6, runtime('contract.ts', 'RUNTIME'));
+  assert.deepEqual(Object.keys(codes), ['v7', 'v6', 'v6Initial', 'v5', 'v4', 'v3', 'v2', 'v1']);
+  assert.equal(codes.v7, runtime('contract.ts', 'RUNTIME'));
+  assert.equal(codes.v6, '0x085e7d1cbf73ef28eb99ed1c85e2c34db0a5d4fdd214e82a3283a20197c9f264');
+  assert.equal(codes.v6, runtime('contract-v6.ts', 'RUNTIME_V6'));
   assert.equal(codes.v6Initial, '0xecb36d0282a593a2c731ee516346083ab715a5d80364898cd951ce8ddc679f38');
   assert.equal(codes.v6Initial, runtime('contract-v6-initial.ts', 'RUNTIME_V6_INITIAL'));
   assert.equal(codes.v5, '0x67246dbfa878ac8f972d45649fd5837fadcb7135c97ba6bd1e09fc5ac4c8d5ba');

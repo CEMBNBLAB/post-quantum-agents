@@ -40,6 +40,13 @@ contract MockBep20 {
         allowance[msg.sender][spender] = amount;
         return true;
     }
+
+    function transferFrom(address from, address to, uint256 amount) external returns (bool) {
+        allowance[from][msg.sender] -= amount;
+        balanceOf[from] -= amount;
+        balanceOf[to] += amount;
+        return true;
+    }
 }
 
 /// Like old USDT: transfer returns nothing.
@@ -54,6 +61,12 @@ contract MockSilentToken {
         balanceOf[msg.sender] -= amount;
         balanceOf[to] += amount;
     }
+
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    function approve(address spender, uint256 amount) external {
+        allowance[msg.sender][spender] = amount;
+    }
 }
 
 /// Reports failure instead of reverting.
@@ -64,5 +77,56 @@ contract MockFalseToken {
 
     function transfer(address, uint256) external pure returns (bool) {
         return false;
+    }
+}
+
+interface IAllowanceToken {
+    function allowance(address owner, address spender) external view returns (uint256);
+    function transferFrom(address from, address to, uint256 amount) external returns (bool);
+}
+
+/// What an agent may be allowed to call. `deposit` and `pull` take approved tokens from the caller.
+contract MockCallTarget {
+    uint256 public pings;
+    uint256 public seenAllowance;
+    address public token;
+
+    function setToken(address token_) external {
+        token = token_;
+    }
+
+    function ping() external payable {
+        pings++;
+    }
+
+    function fail() external pure {
+        revert("no");
+    }
+
+    function pull(address from, uint256 amount) public {
+        seenAllowance = IAllowanceToken(from).allowance(msg.sender, address(this));
+        IAllowanceToken(from).transferFrom(msg.sender, address(this), amount);
+    }
+
+    function deposit(uint256 amount) external {
+        pull(token, amount);
+    }
+}
+
+/// Calls back into the caller while being called, and keeps the error it got.
+contract MockReentrantCallTarget {
+    address private wallet;
+    bytes private payload;
+    bytes4 public refusal;
+
+    function arm(address wallet_, bytes calldata payload_) external {
+        wallet = wallet_;
+        payload = payload_;
+    }
+
+    function ping() external {
+        (bool ok, bytes memory result) = wallet.call(payload);
+        require(!ok, "reentered");
+        refusal = bytes4(result);
     }
 }

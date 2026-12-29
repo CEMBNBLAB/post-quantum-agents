@@ -15,6 +15,10 @@ const ABI = [
   "function agentDigest(bytes32,address,uint256,uint256,uint256) view returns (bytes32)",
   "function executeAsAgent(bytes,bytes,address,uint256,uint256)",
   "function executeAsAgentChecked(bytes,bytes,address,uint256,uint256) returns (bool,bytes32)",
+  "function agentTokenDigest(bytes32,address,address,uint256,uint256,uint256) view returns (bytes32)",
+  "function agentCallDigest(bytes32,address,uint256,bytes,uint256,uint256,uint256) view returns (bytes32)",
+  "function executeTokenAsAgentChecked(bytes,bytes,address,address,uint256,uint256) returns (bool,bytes32)",
+  "function executeCallAsAgentChecked(bytes,bytes,address,uint256,bytes,uint256,uint256) returns (bool,bytes32)",
   "function vaultFrozen() view returns (bool)",
   "function recoveryNonce() view returns (uint256)",
   "function unfreezeRequestNonce() view returns (uint256)",
@@ -66,8 +70,8 @@ export function relayerChain(privateKey: string): RelayChain & { address: string
         return (data && iface.parseError(data)?.name) || "reverted";
       }
     },
-    async violation(account, args) {
-      const [executed, code] = (await method(account, "executeAsAgentChecked").staticCall(...args)) as [boolean, string];
+    async violation(account, args, name) {
+      const [executed, code] = (await method(account, name).staticCall(...args)) as [boolean, string];
       return executed || code === ZeroHash ? null : decodeBytes32String(code);
     },
     estimateGas: (account, name, args) => method(account, name).estimateGas(...args),

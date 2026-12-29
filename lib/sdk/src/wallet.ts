@@ -1,4 +1,4 @@
-// Local keys, contract digests, signed actions and chain readers for PQ Safe Wallet v6 (PQAgentAccount).
+// Local keys, contract digests, signed actions and chain readers for PQ Safe Wallet v7 and v6 (PQAgentAccount).
 // Secret keys stay in the caller's process: nothing returned in `relayPayload` contains one.
 import { keccak_256 } from '@noble/hashes/sha3.js';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
@@ -6,7 +6,9 @@ import { slh_dsa_sha2_128s } from '@noble/post-quantum/slh-dsa.js';
 import {
   abiEncode, bytesToHex, encodeAddSessionAgent, encodeAddSessionAgentList, encodeCancelRotate, encodeDeployWalletData, encodeExecute,
   encodeExecuteAsAgent, encodeExecuteAsAgentChecked, encodeExecuteTokenTransfer, encodeRequestUnfreeze, encodeRevokeSessionAgent,
-  encodeSetMaxStrikes, encodeUnfreezeVault, hexToBytes, PQ_AGENT_ACCOUNT_V6_RUNTIME_HASH, ZERO_ADDRESS, ZERO_BYTES32,
+  encodeSetMaxStrikes, encodeUnfreezeVault, hexToBytes, PQ_AGENT_ACCOUNT_V6_RUNTIME_HASH,
+  encodeExecuteCallAsAgentChecked, encodeExecuteTokenAsAgentChecked, encodeSetAgentCallPolicy, encodeSetAgentTokenPolicy, encodeSetTokenLimits,
+  PQ_AGENT_ACCOUNT_V7_RUNTIME_HASH, type AgentCallPolicyArgs, ZERO_ADDRESS, ZERO_BYTES32,
   type AbiType, type AbiValue, type DeployWalletArgs, type SessionPolicy,
 } from './account-artifact.ts';
 import { requestUnfreezeDigest, sessionAgentDigest, unfreezeDigest } from './breaker.ts';
@@ -53,7 +55,7 @@ const digest32 = (digest: Uint8Array | Hex) => {
 export const signMlDsa65 = (secretKey: Uint8Array, digest: Uint8Array | Hex): Uint8Array => ml_dsa65.sign(digest32(digest), secretKey);
 export const signSlhDsaSha2_128s = (secretKey: Uint8Array, digest: Uint8Array | Hex): Uint8Array => slh_dsa_sha2_128s.sign(digest32(digest), secretKey);
 
-// ---- Digests, as PQAgentAccount v6 computes them. The others are in breaker.ts. ----
+// ---- Digests, as PQAgentAccount computes them. The others are in breaker.ts. ----
 
 const domainDigest = (domain: string, types: AbiType[], values: AbiValue[]): Hex =>
   bytesToHex(keccak_256(abiEncode(['bytes32', ...types], [bytesToHex(keccak_256(new TextEncoder().encode(domain))), ...values])));
@@ -71,6 +73,17 @@ export function tokenDigest(p: Account & { token: string; to: string; amount: bi
 export function cancelRotateDigest(p: Account & { guardianNonce: bigint | number; pendingKeyHash: string; deadline: bigint | number }): Hex {
   return domainDigest('PQA_CANCEL_ROTATE_V1', ['uint256', 'address', 'uint256', 'bytes32', 'uint256'],
     [BigInt(p.chainId), p.account, p.guardianNonce, p.pendingKeyHash, p.deadline]);
+}
+
+/** v7: what a session agent signs for a BEP-20 payment. */
+export function agentTokenDigest(p: Account & { agentKeyHash: string; token: string; to: string; amount: bigint; agentNonce: bigint | number; deadline: bigint | number }): Hex {
+  return domainDigest('PQA_SESSION_TOKEN_V1', ['uint256', 'address', 'bytes32', 'uint256', 'address', 'address', 'uint256', 'uint256'],
+    [BigInt(p.chainId), p.account, p.agentKeyHash, p.agentNonce, p.token, p.to, p.amount, p.deadline]);
+}
+/** v7: what a session agent signs for an allowlisted contract call. */
+export function agentCallDigest(p: Account & { agentKeyHash: string; target: string; value: bigint; data: string; approvalAmount: bigint; agentNonce: bigint | number; deadline: bigint | number }): Hex {
+  return domainDigest('PQA_SESSION_CALL_V1', ['uint256', 'address', 'bytes32', 'uint256', 'address', 'uint256', 'bytes32', 'uint256', 'uint256'],
+    [BigInt(p.chainId), p.account, p.agentKeyHash, p.agentNonce, p.target, p.value, bytesToHex(keccak_256(hexToBytes(p.data))), p.approvalAmount, p.deadline]);
 }
 
 // ---- Wallet creation ----
@@ -103,7 +116,7 @@ export function prepareWalletCreation(p: Omit<DeployWalletArgs, 'publicKeyHash'>
 /** What `POST /relay` and `POST /v1/relay` accept. Public key and signature are base64; amounts are decimal wei. */
 export interface RelayPayload {
   account: string;
-  action: 'execute' | 'token' | 'cancelRotate' | 'agent' | 'unfreeze' | 'requestUnfreeze';
+  action: 'execute' | 'token' | 'cancelRotate' | 'agent' | 'agentToken' | 'agentCall' | 'unfreeze' | 'requestUnfreeze';
   publicKey: string;
   signature: string;
   deadline: number;
@@ -113,6 +126,7 @@ export interface RelayPayload {
   token?: string;
   to?: string;
   amount?: string;
+  approvalAmount?: string;
   scheme?: 0x71 | 0x72;
 }
 
@@ -203,6 +217,32 @@ export function signAgentPayment(p: ActionContext & { agentNonce: bigint | numbe
     (s) => encode({ ...s, target: p.target, value: p.value }));
 }
 
+/** v7: the wallet's own limits for a token. A token with no limit cannot be sent by anyone. */
+export const signSetTokenLimits = (p: ActionContext & { nonce: bigint | number; token: string; limit: bigint; periodLimit: bigint }) => policy(p, encodeSetTokenLimits(p));
+/** v7: lets an active agent send a token. It also needs the wallet's limit for that token (`signSetTokenLimits`). */
+export const signSetAgentTokenPolicy = (p: ActionContext & { nonce: bigint | number; agentKeyHash: string; token: string; perTxLimit: bigint; dailyLimit: bigint }) =>
+  policy(p, encodeSetAgentTokenPolicy(p));
+/** v7: lets an active agent call one function of one contract. Only the selector is checked, not the other arguments. */
+export const signSetAgentCallPolicy = (p: ActionContext & { nonce: bigint | number } & AgentCallPolicyArgs) => policy(p, encodeSetAgentCallPolicy(p));
+
+/** v7: a session agent's BEP-20 payment. A breach is recorded as a strike: look for the AgentTokenPaid event. */
+export function signAgentTokenPayment(p: ActionContext & { agentNonce: bigint | number; token: string; to: string; amount: bigint }): SignedWalletAction {
+  const agentKeyHash = publicKeyHash(p.keys.publicKey);
+  return signed(p, (chainId, deadline) => agentTokenDigest({ account: p.account, chainId, agentKeyHash, agentNonce: p.agentNonce, token: p.token, to: p.to, amount: p.amount, deadline }),
+    { action: 'agentToken', token: p.token, to: p.to, amount: p.amount.toString() },
+    (s) => encodeExecuteTokenAsAgentChecked({ ...s, token: p.token, to: p.to, amount: p.amount }));
+}
+
+/** v7: a session agent's allowlisted contract call. A breach is recorded as a strike: look for the AgentCalled event. */
+export function signAgentContractCall(p: ActionContext & { agentNonce: bigint | number; target: string; data: Hex; value?: bigint; approvalAmount?: bigint }): SignedWalletAction {
+  const agentKeyHash = publicKeyHash(p.keys.publicKey);
+  const value = p.value ?? 0n;
+  const approvalAmount = p.approvalAmount ?? 0n;
+  return signed(p, (chainId, deadline) => agentCallDigest({ account: p.account, chainId, agentKeyHash, agentNonce: p.agentNonce, target: p.target, value, data: p.data, approvalAmount, deadline }),
+    { action: 'agentCall', target: p.target, value: value.toString(), data: p.data, approvalAmount: approvalAmount.toString() },
+    (s) => encodeExecuteCallAsAgentChecked({ ...s, target: p.target, value, data: p.data, approvalAmount }));
+}
+
 /** Scheme 0x71 takes the owner's ML-DSA-65 keys (only while no cold key is set); 0x72 takes the SLH-DSA cold keys. */
 export function signUnfreezeVault(p: ActionContext & { recoveryNonce: bigint | number; scheme?: 0x71 | 0x72 }): SignedWalletAction {
   const scheme = p.scheme ?? 0x71;
@@ -233,8 +273,10 @@ async function ethCall(client: RpcClient, to: string, signature: string, types: 
 const bytes32Of = (n: bigint): Hex => `0x${n.toString(16).padStart(64, '0')}`;
 
 export interface WalletState {
-  /** True only if the code is exactly the published v6 runtime. Nothing else below can be trusted otherwise. */
+  /** True only if the code is exactly a published v7 or v6 runtime. Nothing else below can be trusted otherwise. */
   genuine: true;
+  /** v7 adds agent token payments and allowlisted calls. */
+  version: 7 | 6;
   chainId: number;
   /** Time of the latest block, in seconds. */
   now: number;
@@ -257,10 +299,13 @@ export interface WalletState {
   pendingKeyHash: Hex | null;
 }
 
-/** Null if the address does not hold the published v6 wallet code. */
+/** Null if the address does not hold the published v7 or v6 wallet code. */
 export async function readWalletState(client: RpcClient, account: string): Promise<WalletState | null> {
   const code = await client.request({ method: 'eth_getCode', params: [account, 'latest'] });
-  if (typeof code !== 'string' || code.length <= 2 || bytesToHex(keccak_256(hexToBytes(code))) !== PQ_AGENT_ACCOUNT_V6_RUNTIME_HASH) return null;
+  if (typeof code !== 'string' || code.length <= 2) return null;
+  const hash = bytesToHex(keccak_256(hexToBytes(code)));
+  const version = hash === PQ_AGENT_ACCOUNT_V7_RUNTIME_HASH ? 7 : hash === PQ_AGENT_ACCOUNT_V6_RUNTIME_HASH ? 6 : null;
+  if (version === null) return null;
   const read = async (name: string) => (await ethCall(client, account, `${name}()`))[0]!;
   const names = ['publicKeyHash', 'nonce', 'limit', 'periodLimit', 'periodSpent', 'anyRecipient', 'vaultFrozen', 'strikeCount', 'maxStrikes',
     'recoveryNonce', 'unfreezeRequestNonce', 'pendingUnfreeze', 'slhDsaPublicKey', 'guardianKeyHash', 'guardianNonce', 'pendingKeyHash'];
@@ -273,7 +318,7 @@ export async function readWalletState(client: RpcClient, account: string): Promi
   const values = v as bigint[];
   const optional = (n: bigint) => (n === 0n ? null : bytes32Of(n));
   return {
-    genuine: true, chainId: Number(chainId), now: Number(block.timestamp), balance: BigInt(balance),
+    genuine: true, version, chainId: Number(chainId), now: Number(block.timestamp), balance: BigInt(balance),
     publicKeyHash: bytes32Of(values[0]!), nonce: values[1]!, limit: values[2]!, periodLimit: values[3]!, periodSpent: values[4]!,
     anyRecipient: values[5] !== 0n, vaultFrozen: values[6] !== 0n, strikeCount: values[7]!, maxStrikes: values[8]!, recoveryNonce: values[9]!,
     unfreezeRequestNonce: values[10]!, unfreezeReadyAt: Number(values[11]!), slhDsaPublicKey: optional(values[12]!),
@@ -300,4 +345,16 @@ export async function readAgentSession(client: RpcClient, account: string, agent
     session.targetAllowed = (await ethCall(client, account, 'agentTargetAllowed(bytes32,address)', ['bytes32', 'address'], [agentKeyHash, target]))[0] !== 0n;
   }
   return session;
+}
+
+/** v7. `perTxLimit` is zero when the agent may not send this token. */
+export async function readAgentTokenPolicy(client: RpcClient, account: string, agentKeyHash: string, token: string): Promise<{ perTxLimit: bigint; dailyLimit: bigint; spent: bigint }> {
+  const p = await ethCall(client, account, 'agentTokenPolicy(bytes32,address)', ['bytes32', 'address'], [agentKeyHash, token], 3);
+  return { perTxLimit: p[0]!, dailyLimit: p[1]!, spent: p[2]! };
+}
+
+/** v7. */
+export async function readAgentCallPolicy(client: RpcClient, account: string, agentKeyHash: string, target: string, selector: string): Promise<{ allowed: boolean; maxValue: bigint; approvalToken: Hex; maxApproval: bigint }> {
+  const p = await ethCall(client, account, 'agentCallPolicy(bytes32,address,bytes4)', ['bytes32', 'address', 'bytes4'], [agentKeyHash, target, selector], 4);
+  return { allowed: p[0] !== 0n, maxValue: p[1]!, approvalToken: `0x${p[2]!.toString(16).padStart(40, '0')}`, maxApproval: p[3]! };
 }

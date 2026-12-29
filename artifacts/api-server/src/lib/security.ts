@@ -80,11 +80,20 @@ export function cached<T>(load: () => Promise<T>, ttlMs: number) {
 }
 
 /** The only request accepted without an Origin header: an agent payment with just its own fields. */
+const BOT_FIELDS: Record<string, readonly string[]> = {
+  agent: ["target", "value"],
+  agentToken: ["token", "to", "amount"],
+  agentCall: ["target", "value", "data", "approvalAmount"],
+};
+
+/** A session agent's payment, token payment or allowlisted call, with exactly the fields that action has. */
 export function isBotAgentRequest(body: unknown): boolean {
   if (!body || typeof body !== "object" || Array.isArray(body)) return false;
-  const allowed = ["account", "action", "publicKey", "signature", "deadline", "target", "value"];
   const b = body as Record<string, unknown>;
-  return b["action"] === "agent" && Object.keys(b).every((k) => allowed.includes(k)) && allowed.every((k) => k in b)
-    && typeof b["account"] === "string" && /^0x[0-9a-fA-F]{40}$/.test(b["account"])
-    && typeof b["target"] === "string" && /^0x[0-9a-fA-F]{40}$/.test(b["target"]);
+  const action = String(b["action"]);
+  const own = Object.hasOwn(BOT_FIELDS, action) ? BOT_FIELDS[action] : undefined;
+  if (!own) return false;
+  const allowed = ["account", "action", "publicKey", "signature", "deadline", ...own];
+  return Object.keys(b).every((k) => allowed.includes(k)) && allowed.every((k) => k in b)
+    && ["account", "target", "token", "to"].every((k) => !(k in b) || (typeof b[k] === "string" && /^0x[0-9a-fA-F]{40}$/.test(b[k])));
 }

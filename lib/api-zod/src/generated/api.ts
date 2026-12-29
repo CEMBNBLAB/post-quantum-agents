@@ -37,17 +37,19 @@ export const relayActionBodyDeadlineMax = 2147483647;
 export const relayActionBodyTargetRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
 export const relayActionBodyValueMax = 78;
 
-export const relayActionBodyDataMax = 1202;
+export const relayActionBodyDataMax = 4098;
 
 export const relayActionBodyTokenRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
 export const relayActionBodyToRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
 export const relayActionBodyAmountMax = 78;
 
+export const relayActionBodyApprovalAmountMax = 78;
+
 
 
 export const RelayActionBody = zod.object({
   "account": zod.string().regex(relayActionBodyAccountRegExp),
-  "action": zod.enum(['execute', 'token', 'cancelRotate', 'agent', 'unfreeze', 'requestUnfreeze']),
+  "action": zod.enum(['execute', 'token', 'cancelRotate', 'agent', 'agentToken', 'agentCall', 'unfreeze', 'requestUnfreeze']),
   "publicKey": zod.string().max(relayActionBodyPublicKeyMax),
   "signature": zod.string().max(relayActionBodySignatureMax).describe('base64; 10,476 characters only for an SLH-DSA unfreeze'),
   "scheme": zod.union([zod.literal(113),zod.literal(114)]).optional().describe('unfreeze only: 0x71 or 0x72'),
@@ -57,7 +59,8 @@ export const RelayActionBody = zod.object({
   "data": zod.string().max(relayActionBodyDataMax).optional(),
   "token": zod.string().regex(relayActionBodyTokenRegExp).optional(),
   "to": zod.string().regex(relayActionBodyToRegExp).optional(),
-  "amount": zod.string().max(relayActionBodyAmountMax).optional()
+  "amount": zod.string().max(relayActionBodyAmountMax).optional(),
+  "approvalAmount": zod.string().max(relayActionBodyApprovalAmountMax).optional().describe('agentCall only, v7 wallets')
 })
 
 export const RelayActionResponse = zod.object({
@@ -1205,17 +1208,19 @@ export const relayDeveloperActionBodyDeadlineMax = 2147483647;
 export const relayDeveloperActionBodyTargetRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
 export const relayDeveloperActionBodyValueMax = 78;
 
-export const relayDeveloperActionBodyDataMax = 1202;
+export const relayDeveloperActionBodyDataMax = 4098;
 
 export const relayDeveloperActionBodyTokenRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
 export const relayDeveloperActionBodyToRegExp = new RegExp('^0x[0-9a-fA-F]{40}$');
 export const relayDeveloperActionBodyAmountMax = 78;
 
+export const relayDeveloperActionBodyApprovalAmountMax = 78;
+
 
 
 export const RelayDeveloperActionBody = zod.object({
   "account": zod.string().regex(relayDeveloperActionBodyAccountRegExp),
-  "action": zod.enum(['execute', 'token', 'cancelRotate', 'agent', 'unfreeze', 'requestUnfreeze']),
+  "action": zod.enum(['execute', 'token', 'cancelRotate', 'agent', 'agentToken', 'agentCall', 'unfreeze', 'requestUnfreeze']),
   "publicKey": zod.string().max(relayDeveloperActionBodyPublicKeyMax),
   "signature": zod.string().max(relayDeveloperActionBodySignatureMax).describe('base64; 10,476 characters only for an SLH-DSA unfreeze'),
   "scheme": zod.union([zod.literal(113),zod.literal(114)]).optional().describe('unfreeze only: 0x71 or 0x72'),
@@ -1225,7 +1230,8 @@ export const RelayDeveloperActionBody = zod.object({
   "data": zod.string().max(relayDeveloperActionBodyDataMax).optional(),
   "token": zod.string().regex(relayDeveloperActionBodyTokenRegExp).optional(),
   "to": zod.string().regex(relayDeveloperActionBodyToRegExp).optional(),
-  "amount": zod.string().max(relayDeveloperActionBodyAmountMax).optional()
+  "amount": zod.string().max(relayDeveloperActionBodyAmountMax).optional(),
+  "approvalAmount": zod.string().max(relayDeveloperActionBodyApprovalAmountMax).optional().describe('agentCall only, v7 wallets')
 })
 
 export const RelayDeveloperActionResponse = zod.object({

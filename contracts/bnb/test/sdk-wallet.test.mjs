@@ -1,4 +1,4 @@
-// @qpagents/sdk against the real PQAgentAccount v6 on the local EVM. Imports the sources, not dist/,
+// @qpagents/sdk against the real PQAgentAccount v7 on the local EVM. Imports the sources, not dist/,
 // which another test run may be rebuilding.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,8 +32,8 @@ async function setup() {
 
 test('the SDK bytecode and creation data match the compiled contract', async () => {
   const { made } = await setup();
-  assert.equal(sdk.PQ_AGENT_ACCOUNT_V6_BYTECODE, compiled.bytecode);
-  assert.equal(sdk.PQ_AGENT_ACCOUNT_V6_RUNTIME_HASH, ethers.keccak256(compiled.runtime));
+  assert.equal(sdk.PQ_AGENT_ACCOUNT_V7_BYTECODE, compiled.bytecode);
+  assert.equal(sdk.PQ_AGENT_ACCOUNT_V7_RUNTIME_HASH, ethers.keccak256(compiled.runtime));
   const encoded = new ethers.Interface(compiled.abi).encodeDeploy([made.publicKeyHash, 100n, ethers.ZeroAddress, 0n, DAY, ethers.ZeroHash, DAY]);
   assert.ok(sdk.encodeDeployWalletData({ publicKeyHash: made.publicKeyHash, limit: 100n }).endsWith(encoded.slice(2)));
 });

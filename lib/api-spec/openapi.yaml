@@ -855,17 +855,18 @@ components:
       required: [account, action, publicKey, signature, deadline]
       properties:
         account: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
-        action: {type: string, enum: [execute, token, cancelRotate, agent, unfreeze, requestUnfreeze]}
+        action: {type: string, enum: [execute, token, cancelRotate, agent, agentToken, agentCall, unfreeze, requestUnfreeze]}
         publicKey: {type: string, maxLength: 2700}
         signature: {type: string, maxLength: 10480, description: "base64; 10,476 characters only for an SLH-DSA unfreeze"}
         scheme: {type: integer, enum: [113, 114], description: "unfreeze only: 0x71 or 0x72"}
         deadline: {type: integer, minimum: 0, maximum: 2147483647}
         target: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
         value: {type: string, maxLength: 78}
-        data: {type: string, maxLength: 1202}
+        data: {type: string, maxLength: 4098}
         token: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
         to: {type: string, pattern: "^0x[0-9a-fA-F]{40}$"}
         amount: {type: string, maxLength: 78}
+        approvalAmount: {type: string, maxLength: 78, description: "agentCall only, v7 wallets"}
     RelayResult:
       type: object
       required: [configured]

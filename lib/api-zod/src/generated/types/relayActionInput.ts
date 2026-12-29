@@ -30,7 +30,7 @@ export interface RelayActionInput {
   target?: string;
   /** @maxLength 78 */
   value?: string;
-  /** @maxLength 1202 */
+  /** @maxLength 4098 */
   data?: string;
   /** @pattern ^0x[0-9a-fA-F]{40}$ */
   token?: string;
@@ -38,4 +38,9 @@ export interface RelayActionInput {
   to?: string;
   /** @maxLength 78 */
   amount?: string;
+  /**
+     * agentCall only, v7 wallets
+     * @maxLength 78
+     */
+  approvalAmount?: string;
 }

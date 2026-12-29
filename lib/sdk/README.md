@@ -41,7 +41,7 @@ import { pqSafeWallet } from '@qpagents/sdk/wagmi';
 const config = createConfig({ chains: [bscTestnet], connectors: [pqSafeWallet()], transports: { 97: http() } });
 ```
 
-PQ Safe Wallet is a contract wallet that sends tBNB and BEP-20 transfers only: no `personal_sign`, typed data, approvals or arbitrary calls. Any script in a page can announce any rdns, so discovery does not authenticate a wallet.
+Through this provider, PQ Safe Wallet sends tBNB and BEP-20 transfers only: no `personal_sign`, typed data, approvals or arbitrary calls. Any script in a page can announce any rdns, so discovery does not authenticate a wallet.
 
 ## Verify signatures and probe a chain
 
@@ -214,7 +214,7 @@ export async function agentPay(account: Hex, agent: { publicKey: Uint8Array; sec
 }
 ```
 
-`violation` is one of `TARGET_NOT_ALLOWED`, `OVER_LIMIT`, `OVER_PERIOD_LIMIT`, `TOO_MANY_PAYMENTS`.
+`violation` is one of `TARGET_NOT_ALLOWED`, `OVER_LIMIT`, `OVER_PERIOD_LIMIT`, `TOO_MANY_PAYMENTS`, and on v7 also `TOKEN_NOT_ALLOWED`, `CALL_NOT_ALLOWED`, `APPROVAL_NOT_ALLOWED`.
 
 ### The first v6 build
 
@@ -226,8 +226,8 @@ Create wallets, grant session agents, sign locally and call the developer API. *
 
 | Module | Exports |
 |---|---|
-| `account-artifact` | `PQ_AGENT_ACCOUNT_V6_BYTECODE`, `PQ_AGENT_ACCOUNT_V6_RUNTIME_HASH`, `ZERO_ADDRESS`, `ZERO_BYTES32`, `abiEncode`, `encodeDeployWalletData`, `encodeAddSessionAgent`, `encodeAddSessionAgentList`, `encodeRevokeSessionAgent`, `encodeSetMaxStrikes`, `encodeSetSlhDsaKey`, `encodeExecute`, `encodeExecuteTokenTransfer`, `encodeExecuteAsAgent`, `encodeExecuteAsAgentChecked`, `encodeUnfreezeVault`, `encodeRequestUnfreeze`, `encodeCancelRotate` |
-| `wallet` | `generateMlDsa65KeyPair`, `generateSlhDsa128sKeyPair`, `publicKeyHash`, `signMlDsa65`, `signSlhDsaSha2_128s`, `actionDigest`, `tokenDigest`, `cancelRotateDigest`, `prepareWalletCreation`, `signOwnerPayment`, `signOwnerTokenTransfer`, `signGrantAgentSession`, `signRevokeAgentSession`, `signSetMaxStrikes`, `signAgentPayment`, `signUnfreezeVault`, `signRequestUnfreeze`, `signCancelRotate`, `readWalletState`, `readAgentSession` |
+| `account-artifact` | `PQ_AGENT_ACCOUNT_V7_BYTECODE`, `PQ_AGENT_ACCOUNT_V7_RUNTIME_HASH`, `PQ_AGENT_ACCOUNT_V6_RUNTIME_HASH`, `ZERO_ADDRESS`, `ZERO_BYTES32`, `abiEncode`, `encodeDeployWalletData`, `encodeAddSessionAgent`, `encodeAddSessionAgentList`, `encodeRevokeSessionAgent`, `encodeSetMaxStrikes`, `encodeSetSlhDsaKey`, `encodeExecute`, `encodeExecuteTokenTransfer`, `encodeExecuteAsAgent`, `encodeExecuteAsAgentChecked`, `encodeUnfreezeVault`, `encodeRequestUnfreeze`, `encodeCancelRotate`, `encodeSetTokenLimits`, `encodeSetAgentTokenPolicy`, `encodeSetAgentCallPolicy`, `encodeExecuteTokenAsAgentChecked`, `encodeExecuteCallAsAgentChecked` |
+| `wallet` | `generateMlDsa65KeyPair`, `generateSlhDsa128sKeyPair`, `publicKeyHash`, `signMlDsa65`, `signSlhDsaSha2_128s`, `actionDigest`, `tokenDigest`, `cancelRotateDigest`, `prepareWalletCreation`, `signOwnerPayment`, `signOwnerTokenTransfer`, `signGrantAgentSession`, `signRevokeAgentSession`, `signSetMaxStrikes`, `signAgentPayment`, `signUnfreezeVault`, `signRequestUnfreeze`, `signCancelRotate`, `readWalletState`, `readAgentSession`; v7: `agentTokenDigest`, `agentCallDigest`, `signSetTokenLimits`, `signSetAgentTokenPolicy`, `signSetAgentCallPolicy`, `signAgentTokenPayment`, `signAgentContractCall`, `readAgentTokenPolicy`, `readAgentCallPolicy` |
 | `client` | `createAgentWalletClient`, `AgentWalletClient`, `AgentApiError`, `sendWithGasPayer` |
 
 ```ts
@@ -244,6 +244,38 @@ if (result.violation) console.warn('Not paid, strike recorded:', result.violatio
 - Secret keys and seeds stay in your process. `relayPayload` never contains them and `relay` refuses payloads that do.
 - Without an API, `sendWithGasPayer(signer, action)` sends the same signed call from your own funded account.
 - Runnable offline example: `node examples/agent-wallet-quickstart.mjs` after `pnpm --filter @qpagents/sdk build`.
+
+## v7: agent token payments and allowlisted contract calls
+
+New wallets from `prepareWalletCreation` are v7. v6 wallets keep working and `readWalletState` reports `version: 6 | 7`; they have no token or call functions. v7 is in this repository only: the website, API and SDK must be released together before a hosted relayer recognises it.
+
+```ts
+import {
+  publicKeyHash, signAgentContractCall, signAgentTokenPayment, signSetAgentCallPolicy, signSetAgentTokenPolicy, signSetTokenLimits,
+} from '@qpagents/sdk';
+
+const agentKeyHash = publicKeyHash(agent.publicKey); // already granted with signGrantAgentSession
+
+// Owner, one signature and one nonce each. The wallet's own token limit is required as well as the agent's.
+signSetTokenLimits({ account: wallet, keys: owner, nonce: 1, token: usdt, limit: 100n * unit, periodLimit: 500n * unit });
+signSetAgentTokenPolicy({ account: wallet, keys: owner, nonce: 2, agentKeyHash, token: usdt, perTxLimit: 10n * unit, dailyLimit: 50n * unit });
+signSetAgentCallPolicy({ account: wallet, keys: owner, nonce: 3, agentKeyHash, target: vault, selector: '0xb6b55f25', // deposit(uint256)
+  approvalToken: usdt, maxApproval: 10n * unit });
+
+// Agent.
+const pay = signAgentTokenPayment({ account: wallet, keys: agent, agentNonce: 0, token: usdt, to: shop, amount: 5n * unit });
+const deposit = signAgentContractCall({ account: wallet, keys: agent, agentNonce: 1, target: vault, data: depositCalldata, approvalAmount: 5n * unit });
+await api.relay(pay); // or sendWithGasPayer(signer, pay)
+```
+
+- Both agent methods are checked: a breach is recorded as a strike and the transaction still succeeds. Look for `AgentTokenPaid` or `AgentCalled`.
+- An approval is for exactly the signed amount, is set to zero again in the same transaction, and counts against the token caps in full even if less is pulled.
+- A wallet with fixed recipients calls only contracts that are also allowed recipients.
+- The first limit of a token applies at once only while the wallet holds none of it. Set it before funding, or wait for the delay and call `applyTokenLimits`.
+
+### What a selector allowlist cannot check
+
+The wallet checks the contract address, the 4-byte function selector, the BNB value and the approval. It **does not read the other arguments**. If `swap(..., recipient)` is allowed, a compromised agent can name any recipient and receive the output elsewhere; minimum output, beneficiary and token id are unchecked too. An allowed function can also act on assets the wallet already holds or has granted at that contract. `transfer`, `approve`, `transferFrom`, `increaseAllowance` and `permit` are refused, but other ways of moving assets (for example `burn`, ERC-777 `send`, NFT approvals) are not detected. Allow only contracts you have read, whose functions cannot redirect value, and keep the caps small.
 
 ## Develop
 

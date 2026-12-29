@@ -4,7 +4,7 @@ import type { AccountCodes } from "./relay.ts";
 import { NO_AGENT, REGISTRY_KINDS, verifyRegistration, type Registration } from "@workspace/hub-protocol/registry";
 
 /** The runtimes that have session agents, by name. */
-const WITH_AGENTS = ["v6", "v6Initial", "v5", "v4"];
+const WITH_AGENTS = ["v7", "v6", "v6Initial", "v5", "v4"];
 
 export interface RegistryChain {
   codeHash(account: string): Promise<string>;

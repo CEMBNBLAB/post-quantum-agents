@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-/// @title PQAgentAccount (v6): PQ Safe Wallet with scoped sub-agents, a hash-based cold key and a circuit breaker
+/// @title PQAgentAccount (v7): PQ Safe Wallet with scoped sub-agents, a hash-based cold key and a circuit breaker
 /// @notice An account on BNB Smart Chain whose every action needs an ML-DSA-65 signature, verified by the
 ///         BEP-736 precompile (Hooke hard fork). Rolling spending caps for BNB and for each BEP-20 token, and
 ///         timelocked guardian recovery.
@@ -10,12 +10,22 @@ pragma solidity ^0.8.24;
 ///      What the guardian can do: ask for a new owner key, which takes effect only after `rotationDelay`
 ///      unless the owner cancels. It can never move funds. It recovers a LOST key: whoever holds a stolen
 ///      owner key can cancel a recovery, and can spend up to the limits.
-///      BEP-20 tokens leave only through `executeTokenTransfer`, which applies that token's limits. `execute`
-///      sends no calldata to other addresses, so it cannot call `transfer` or `approve`. The account cannot
-///      make other contract calls; NFTs sent to it cannot be moved.
-///      Session agents are further ML-DSA-65 keys the owner delegates to. An agent can only send BNB, with no
+///      The owner sends BEP-20 tokens only through `executeTokenTransfer`, which applies that token's limits;
+///      `execute` sends no calldata to other addresses. NFTs sent to the account cannot be moved by the owner.
+///      Session agents are further ML-DSA-65 keys the owner delegates to. An agent can send BNB, with no
 ///      calldata, to its own listed targets, within its own per-payment and 24 hour limits, until it expires
 ///      or the owner revokes it. Its payments also count against the wallet's limits.
+///      v7, when the owner sets a policy for it: an agent can also send a listed BEP-20 token to its listed
+///      targets, and call a listed function of a listed contract, with at most a set BNB value and a token
+///      approval of the exact signed amount that is set back to zero in the same transaction.
+///      LIMITATION OF A SELECTOR ALLOWLIST: it checks the contract, the function selector, the BNB value and
+///      the approval. It does NOT check the other arguments in the calldata. A swap's `recipient`, a minimum
+///      output, a beneficiary or a token id are whatever the agent signed. A compromised agent can therefore
+///      make an allowed function send what it receives, or what the approval lets it pull, to someone else, and
+///      a function can act on anything the account already holds or has granted there. Allow only contracts
+///      you have read, whose functions cannot redirect value, and keep the caps small. The named ERC-20
+///      selectors are refused, but other ways a contract can move assets are not detected. An approval counts
+///      against the caps in full even if less is pulled.
 ///      Cold key (optional): an SLH-DSA-SHA2-128s key, checked by the 0x72 precompile. The owner key can set it
 ///      ONCE; after that only the cold key itself can replace or remove it. It can replace the owner key, lift a
 ///      freeze at once, loosen the breaker and cancel the owner's unfreeze request.
@@ -43,7 +53,9 @@ contract PQAgentAccount {
     bytes32 public constant CANCEL_DOMAIN = keccak256("PQA_CANCEL_ROTATE_V1");
     bytes32 public constant TOKEN_DOMAIN = keccak256("PQA_TOKEN_TRANSFER_V1");
     bytes32 public constant SESSION_DOMAIN = keccak256("PQA_SESSION_ACTION_V1");
-    uint256 public constant VERSION = 6;
+    bytes32 public constant SESSION_TOKEN_DOMAIN = keccak256("PQA_SESSION_TOKEN_V1");
+    bytes32 public constant SESSION_CALL_DOMAIN = keccak256("PQA_SESSION_CALL_V1");
+    uint256 public constant VERSION = 7;
     uint256 public constant MAX_AGENT_TARGETS = 10;
     uint256 public constant MAX_AGENT_LIFETIME = 365 days;
     uint256 public constant MIN_DELAY = 1 hours;
@@ -142,9 +154,54 @@ contract PQAgentAccount {
     uint64 private unfreezeEpoch;
     bool private entered;
 
+    // ---- v7 storage, appended so that the v1-v6 layout is unchanged ----
+
+    struct AgentTokenPolicy {
+        uint256 perTxLimit;
+        uint256 dailyLimit;
+    }
+
+    struct AgentCallPolicy {
+        address approvalToken;
+        bool allowed;
+        uint256 maxValue;
+        uint256 maxApproval;
+    }
+
+    struct CallContext {
+        bytes32 agent;
+        uint256 current;
+        address token;
+        bytes4 selector;
+    }
+
+    /// Keyed by the session's generation, so registering an agent again starts with no policies.
+    mapping(bytes32 => mapping(uint32 => mapping(address => AgentTokenPolicy))) private agentTokenPolicies;
+    mapping(bytes32 => mapping(address => Window)) private agentTokenWindows;
+    mapping(bytes32 => mapping(uint32 => mapping(address => mapping(bytes4 => AgentCallPolicy)))) private agentCallPolicies;
+
     event AgentAdded(bytes32 indexed agentKeyHash, uint256 perTxLimit, uint256 dailyLimit, uint64 expiresAt);
     event AgentTarget(bytes32 indexed agentKeyHash, address indexed target);
     event AgentRevoked(bytes32 indexed agentKeyHash);
+    event AgentTokenPolicySet(bytes32 indexed agentKeyHash, address indexed token, uint256 perTxLimit, uint256 dailyLimit);
+    event AgentTokenPaid(bytes32 indexed agentKeyHash, uint256 indexed agentNonce, address indexed token, address to, uint256 amount);
+    event AgentCallPolicySet(
+        bytes32 indexed agentKeyHash,
+        address indexed target,
+        bytes4 indexed selector,
+        bool isAllowed,
+        uint256 maxValue,
+        address approvalToken,
+        uint256 maxApproval
+    );
+    event AgentCalled(
+        bytes32 indexed agentKeyHash,
+        uint256 indexed agentNonce,
+        address indexed target,
+        bytes4 selector,
+        uint256 value,
+        uint256 approvalAmount
+    );
     event AgentPaid(bytes32 indexed agentKeyHash, uint256 indexed agentNonce, address indexed target, uint256 value);
     event Executed(uint256 indexed nonce, address indexed target, uint256 value);
     event TokenSent(uint256 indexed nonce, address indexed token, address indexed to, uint256 amount);
@@ -195,10 +252,23 @@ contract PQAgentAccount {
     /// @dev On everything that moves value, checks a signature or changes who holds the account. The policy
     ///      functions reached through `execute` are `onlySelf` and unguarded.
     modifier nonReentrant() {
-        if (entered) revert Reentrancy();
-        entered = true;
+        _lock();
         _;
         entered = false;
+    }
+
+    // Functions rather than modifier bodies, so each check is in the bytecode once.
+    function _lock() private {
+        if (entered) revert Reentrancy();
+        entered = true;
+    }
+
+    function _notExpired(uint256 deadline) private view {
+        if (block.timestamp > deadline) revert Expired();
+    }
+
+    function _requireOwner(bytes calldata publicKey) private view {
+        if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
     }
 
     constructor(
@@ -260,8 +330,8 @@ contract PQAgentAccount {
         bytes calldata data,
         uint256 deadline
     ) external nonReentrant {
-        if (block.timestamp > deadline) revert Expired();
-        if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
+        _notExpired(deadline);
+        _requireOwner(publicKey);
         if (target == address(this)) {
             if (value != 0) revert NotAllowed();
         } else {
@@ -311,7 +381,7 @@ contract PQAgentAccount {
         uint256 deadline
     ) external nonReentrant {
         if (vaultFrozen) revert VaultFrozen();
-        if (block.timestamp > deadline) revert Expired();
+        _notExpired(deadline);
         bytes32 agent = keccak256(publicKey);
         _revertFor(_policyBreach(agent, target, value));
 
@@ -331,21 +401,14 @@ contract PQAgentAccount {
         uint256 value,
         uint256 deadline
     ) external nonReentrant returns (bool executed, bytes32 violationCode) {
-        if (vaultFrozen) revert VaultFrozen();
-        if (block.timestamp > deadline) revert Expired();
-        bytes32 agent = keccak256(publicKey);
+        bytes32 agent = _agentReady(publicKey, deadline);
         violationCode = _policyBreach(agent, target, value);
-        if (violationCode == "AGENT_REVOKED" || violationCode == "AGENT_EXPIRED") _revertFor(violationCode);
         uint256 current = agentNonces[agent];
         // Before anything is counted: only the agent's own signature can create a strike.
         _verify(publicKey, agentDigest(agent, target, value, current, deadline), signature);
 
         if (violationCode == bytes32(0)) violationCode = _capBreach(agent, value);
-        if (violationCode != bytes32(0)) {
-            agentNonces[agent] = current + 1;
-            _strike(agent, violationCode);
-            return (false, violationCode);
-        }
+        if (violationCode != bytes32(0)) return _consumeStrike(agent, current, violationCode);
         _payAsAgent(agent, current, target, value);
         return (true, bytes32(0));
     }
@@ -404,6 +467,285 @@ contract PQAgentAccount {
         emit AgentPaid(agent, current, target, value);
     }
 
+    /// @dev A revoked or expired agent is refused outright, so an old key can never add a strike.
+    function _agentReady(bytes calldata publicKey, uint256 deadline) private view returns (bytes32 agent) {
+        if (vaultFrozen) revert VaultFrozen();
+        _notExpired(deadline);
+        agent = keccak256(publicKey);
+        _rejectInactive(agent);
+        if (block.timestamp >= sessions[agent].expiresAt) revert AgentExpired();
+    }
+
+    function _rejectInactive(bytes32 agent) private view {
+        Session storage s = sessions[agent];
+        if (s.perTxLimit == 0 || s.epoch != keyEpoch) revert UnknownAgent();
+    }
+
+    /// @dev The breach is recorded and the signature is used up.
+    function _consumeStrike(bytes32 agent, uint256 current, bytes32 reason) private returns (bool, bytes32) {
+        agentNonces[agent] = current + 1;
+        _strike(agent, reason);
+        return (false, reason);
+    }
+
+    // ---- Session agents and BEP-20 tokens ----
+
+    /// @notice Lets an active agent send `token` to its allowed targets. A per-payment limit of zero removes it.
+    function setAgentTokenPolicy(bytes32 agentKeyHash, address token, uint256 perTxLimit, uint256 dailyLimit)
+        external
+        onlySelf
+    {
+        _rejectInactive(agentKeyHash);
+        uint32 generation = sessions[agentKeyHash].generation;
+        if (perTxLimit == 0) {
+            delete agentTokenPolicies[agentKeyHash][generation][token];
+            dailyLimit = 0;
+        } else {
+            _requireToken(token);
+            if (dailyLimit < perTxLimit || dailyLimit > type(uint192).max) revert BadPolicy();
+            agentTokenPolicies[agentKeyHash][generation][token] = AgentTokenPolicy(perTxLimit, dailyLimit);
+        }
+        emit AgentTokenPolicySet(agentKeyHash, token, perTxLimit, dailyLimit);
+    }
+
+    function agentTokenPolicy(bytes32 agentKeyHash, address token)
+        external
+        view
+        returns (uint256 perTxLimit, uint256 dailyLimit, uint256 spent)
+    {
+        AgentTokenPolicy storage p = agentTokenPolicies[agentKeyHash][sessions[agentKeyHash].generation][token];
+        return (p.perTxLimit, p.dailyLimit, _spent(agentTokenWindows[agentKeyHash][token], 1 days));
+    }
+
+    function agentTokenDigest(
+        bytes32 agentKeyHash,
+        address token,
+        address to,
+        uint256 amount,
+        uint256 agentNonce,
+        uint256 deadline
+    ) public view returns (bytes32) {
+        return keccak256(
+            abi.encode(SESSION_TOKEN_DOMAIN, block.chainid, address(this), agentKeyHash, agentNonce, token, to, amount, deadline)
+        );
+    }
+
+    /// @notice A BEP-20 payment signed by a session agent. There is only the checked form: a breach of policy is
+    ///         recorded as a strike and nothing is sent. Anyone may relay it.
+    function executeTokenAsAgentChecked(
+        bytes calldata publicKey,
+        bytes calldata signature,
+        address token,
+        address to,
+        uint256 amount,
+        uint256 deadline
+    ) external nonReentrant returns (bool executed, bytes32 violationCode) {
+        bytes32 agent = _agentReady(publicKey, deadline);
+        uint256 current = agentNonces[agent];
+        _verify(publicKey, agentTokenDigest(agent, token, to, amount, current, deadline), signature);
+
+        violationCode = _tokenBreach(agent, token, to, amount);
+        if (violationCode != bytes32(0)) return _consumeStrike(agent, current, violationCode);
+        agentNonces[agent] = current + 1;
+        _spendToken(agent, token, amount);
+        _tokenCall(token, abi.encodeWithSelector(0xa9059cbb, to, amount));
+        emit AgentTokenPaid(agent, current, token, to, amount);
+        return (true, bytes32(0));
+    }
+
+    function _tokenBreach(bytes32 agent, address token, address to, uint256 amount) private view returns (bytes32) {
+        uint32 generation = sessions[agent].generation;
+        AgentTokenPolicy storage p = agentTokenPolicies[agent][generation][token];
+        uint256 cap = tokenLimit[token];
+        if (p.perTxLimit == 0 || cap == 0) return "TOKEN_NOT_ALLOWED";
+        if (to == address(0) || !sessionTargets[agent][generation][to] || (!anyRecipient && !allowed[to])) {
+            return "TARGET_NOT_ALLOWED";
+        }
+        if (amount == 0 || amount > p.perTxLimit || amount > cap) return "OVER_LIMIT";
+        return _tokenCapBreach(agent, token, p.dailyLimit, amount);
+    }
+
+    function _tokenCapBreach(bytes32 agent, address token, uint256 dailyLimit, uint256 amount)
+        private
+        view
+        returns (bytes32 code)
+    {
+        code = _windowBreach(agentTokenWindows[agent][token], dailyLimit, amount, 1 days, MAX_LIVE_SPENDS);
+        uint256 walletCap = tokenPeriodLimit[token];
+        if (code == bytes32(0) && walletCap != 0) {
+            code = _windowBreach(tokenWindows[token], walletCap, amount, _window(), MAX_LIVE_SPENDS / 2);
+        }
+    }
+
+    function _spendToken(bytes32 agent, address token, uint256 amount) private {
+        uint32 generation = sessions[agent].generation;
+        _spend(agentTokenWindows[agent][token], agentTokenPolicies[agent][generation][token].dailyLimit, amount, 1 days);
+        _spend(tokenWindows[token], tokenPeriodLimit[token], amount, _window());
+    }
+
+    // ---- Session agents and allowlisted contract calls ----
+
+    /// @notice Lets an active agent call one function of one contract. See the limitation in the contract notes:
+    ///         only the selector, the BNB value and the approval are checked, not the other arguments.
+    function setAgentCallPolicy(
+        bytes32 agentKeyHash,
+        address target,
+        bytes4 selector,
+        bool isAllowed,
+        uint256 maxValue,
+        address approvalToken,
+        uint256 maxApproval
+    ) external onlySelf {
+        _rejectInactive(agentKeyHash);
+        uint32 generation = sessions[agentKeyHash].generation;
+        if (!isAllowed) {
+            delete agentCallPolicies[agentKeyHash][generation][target][selector];
+            maxValue = 0;
+            approvalToken = address(0);
+            maxApproval = 0;
+        } else {
+            if (target == address(this) || target.code.length == 0 || selector == bytes4(0)) revert BadPolicy();
+            // transfer, approve, transferFrom, increaseAllowance, permit: these would step around the token limits.
+            if (
+                selector == 0xa9059cbb || selector == 0x095ea7b3 || selector == 0x23b872dd || selector == 0x39509351
+                    || selector == 0xd505accf
+            ) revert BadPolicy();
+            if (approvalToken == address(0)) {
+                if (maxApproval != 0) revert BadPolicy();
+            } else {
+                _requireToken(approvalToken);
+                if (maxApproval == 0 || maxApproval > type(uint192).max) revert BadPolicy();
+            }
+            agentCallPolicies[agentKeyHash][generation][target][selector] =
+                AgentCallPolicy(approvalToken, true, maxValue, maxApproval);
+        }
+        emit AgentCallPolicySet(agentKeyHash, target, selector, isAllowed, maxValue, approvalToken, maxApproval);
+    }
+
+    function agentCallPolicy(bytes32 agentKeyHash, address target, bytes4 selector)
+        external
+        view
+        returns (bool isAllowed, uint256 maxValue, address approvalToken, uint256 maxApproval)
+    {
+        AgentCallPolicy storage p = agentCallPolicies[agentKeyHash][sessions[agentKeyHash].generation][target][selector];
+        return (p.allowed, p.maxValue, p.approvalToken, p.maxApproval);
+    }
+
+    function agentCallDigest(
+        bytes32 agentKeyHash,
+        address target,
+        uint256 value,
+        bytes calldata data,
+        uint256 approvalAmount,
+        uint256 agentNonce,
+        uint256 deadline
+    ) public view returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                SESSION_CALL_DOMAIN,
+                block.chainid,
+                address(this),
+                agentKeyHash,
+                agentNonce,
+                target,
+                value,
+                keccak256(data),
+                approvalAmount,
+                deadline
+            )
+        );
+    }
+
+    /// @notice A contract call signed by a session agent, within the owner's call policy. A breach of policy is
+    ///         recorded as a strike and nothing is called. If the called contract reverts, so does this and
+    ///         nothing is recorded. Anyone may relay it.
+    function executeCallAsAgentChecked(
+        bytes calldata publicKey,
+        bytes calldata signature,
+        address target,
+        uint256 value,
+        bytes calldata data,
+        uint256 approvalAmount,
+        uint256 deadline
+    ) external nonReentrant returns (bool executed, bytes32 violationCode) {
+        CallContext memory c;
+        c.agent = _agentReady(publicKey, deadline);
+        c.current = agentNonces[c.agent];
+        _verify(publicKey, agentCallDigest(c.agent, target, value, data, approvalAmount, c.current, deadline), signature);
+
+        c.selector = data.length < 4 ? bytes4(0) : bytes4(data[:4]);
+        (violationCode, c.token) = _callBreach(c.agent, target, c.selector, value, approvalAmount);
+        if (violationCode != bytes32(0)) return _consumeStrike(c.agent, c.current, violationCode);
+        _callAsAgent(c, target, value, data, approvalAmount);
+        return (true, bytes32(0));
+    }
+
+    function _callAsAgent(
+        CallContext memory c,
+        address target,
+        uint256 value,
+        bytes calldata data,
+        uint256 approvalAmount
+    ) private {
+        agentNonces[c.agent] = c.current + 1;
+        if (value != 0) {
+            _spend(agentWindows[c.agent], sessions[c.agent].dailyLimit, value, 1 days);
+            _spend(nativeWindow, periodLimit, value, _window());
+        }
+        if (approvalAmount != 0) {
+            _spendToken(c.agent, c.token, approvalAmount);
+            _approve(c.token, target, 0);
+            _approve(c.token, target, approvalAmount);
+        }
+        (bool success,) = target.call{value: value}(data);
+        if (!success) revert CallFailed();
+        if (approvalAmount != 0) _approve(c.token, target, 0);
+        emit AgentCalled(c.agent, c.current, target, c.selector, value, approvalAmount);
+    }
+
+    /// @dev `selector` is zero for calldata shorter than 4 bytes, which no policy can name.
+    function _callBreach(bytes32 agent, address target, bytes4 selector, uint256 value, uint256 approvalAmount)
+        private
+        view
+        returns (bytes32 code, address token)
+    {
+        uint32 generation = sessions[agent].generation;
+        AgentCallPolicy storage p = agentCallPolicies[agent][generation][target][selector];
+        if (target == address(this) || target.code.length == 0 || !p.allowed) return ("CALL_NOT_ALLOWED", token);
+        // A wallet with fixed recipients calls only those, so a new policy cannot skip the recipient delay.
+        if (!anyRecipient && !allowed[target]) return ("TARGET_NOT_ALLOWED", token);
+        if (value > p.maxValue || value > sessions[agent].perTxLimit || value > limit) return ("OVER_LIMIT", token);
+        uint256 dailyLimit;
+        if (approvalAmount != 0) {
+            token = p.approvalToken;
+            AgentTokenPolicy storage t = agentTokenPolicies[agent][generation][token];
+            uint256 cap = tokenLimit[token];
+            if (token == address(0) || p.maxApproval == 0 || t.perTxLimit == 0 || cap == 0) {
+                return ("APPROVAL_NOT_ALLOWED", token);
+            }
+            if (approvalAmount > p.maxApproval || approvalAmount > t.perTxLimit || approvalAmount > cap) {
+                return ("OVER_LIMIT", token);
+            }
+            dailyLimit = t.dailyLimit;
+        }
+        if (value != 0) code = _capBreach(agent, value);
+        if (code == bytes32(0) && approvalAmount != 0) code = _tokenCapBreach(agent, token, dailyLimit, approvalAmount);
+    }
+
+    function _approve(address token, address spender, uint256 amount) private {
+        _tokenCall(token, abi.encodeWithSelector(0x095ea7b3, spender, amount));
+    }
+
+    /// @dev Some tokens return nothing instead of true.
+    function _tokenCall(address token, bytes memory data) private {
+        (bool success, bytes memory result) = token.call(data);
+        if (!success || (result.length != 0 && !abi.decode(result, (bool)))) revert CallFailed();
+    }
+
+    function _requireToken(address token) private view {
+        if (token == address(this) || token.code.length == 0) revert NotAToken();
+    }
+
     // ---- Circuit breaker ----
 
     function _strike(bytes32 agent, bytes32 reason) private {
@@ -443,7 +785,7 @@ contract PQAgentAccount {
         uint256 newMaxStrikes,
         uint256 deadline
     ) external nonReentrant {
-        if (block.timestamp > deadline) revert Expired();
+        _notExpired(deadline);
         bytes32 digest = slhMaxStrikesDigest(newMaxStrikes, deadline);
         recoveryNonce++;
         _verifySlh(slhPublicKey, digest, signature);
@@ -466,13 +808,13 @@ contract PQAgentAccount {
         external
         nonReentrant
     {
-        if (block.timestamp > deadline) revert Expired();
+        _notExpired(deadline);
         if (!vaultFrozen && strikeCount == 0) revert NothingPending();
         bytes32 digest = unfreezeDigest(scheme, deadline);
         recoveryNonce++;
         if (scheme == 0x71) {
             if (slhDsaPublicKey != bytes32(0)) revert ColdKeyRequired();
-            if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
+            _requireOwner(publicKey);
             _verify(publicKey, digest, signature);
         } else if (scheme == 0x72) {
             _verifySlh(publicKey, digest, signature);
@@ -496,11 +838,11 @@ contract PQAgentAccount {
         external
         nonReentrant
     {
-        if (block.timestamp > deadline) revert Expired();
+        _notExpired(deadline);
         if (slhDsaPublicKey == bytes32(0)) revert NoSlhKey(); // unfreezeVault does it at once
         if (!vaultFrozen) revert NothingPending();
         if (pendingUnfreeze() != 0) revert AlreadyPending();
-        if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
+        _requireOwner(publicKey);
         bytes32 digest = requestUnfreezeDigest(deadline);
         unfreezeRequestNonce++;
         _verify(publicKey, digest, signature);
@@ -531,7 +873,7 @@ contract PQAgentAccount {
         external
         nonReentrant
     {
-        if (block.timestamp > deadline) revert Expired();
+        _notExpired(deadline);
         if (pendingUnfreeze() == 0) revert NothingPending();
         bytes32 digest = cancelUnfreezeDigest(deadline);
         recoveryNonce++;
@@ -570,7 +912,7 @@ contract PQAgentAccount {
         bytes32 newKey,
         uint256 deadline
     ) external nonReentrant {
-        if (block.timestamp > deadline) revert Expired();
+        _notExpired(deadline);
         bytes32 digest = slhRotateKeyDigest(newKey, deadline);
         recoveryNonce++;
         _verifySlh(currentSlhPublicKey, digest, signature);
@@ -592,7 +934,7 @@ contract PQAgentAccount {
         bytes32 newOwnerKeyHash,
         uint256 deadline
     ) external nonReentrant {
-        if (block.timestamp > deadline) revert Expired();
+        _notExpired(deadline);
         if (newOwnerKeyHash == bytes32(0) || newOwnerKeyHash == guardianKeyHash) revert BadPolicy();
         bytes32 digest = slhRecoverDigest(newOwnerKeyHash, deadline);
         recoveryNonce++;
@@ -702,10 +1044,10 @@ contract PQAgentAccount {
         uint256 amount,
         uint256 deadline
     ) external nonReentrant {
-        if (block.timestamp > deadline) revert Expired();
-        if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
+        _notExpired(deadline);
+        _requireOwner(publicKey);
         if (vaultFrozen) revert VaultFrozen();
-        if (token == address(this) || token.code.length == 0) revert NotAToken();
+        _requireToken(token);
         if (to == address(0) || (!anyRecipient && !allowed[to])) revert NotAllowed();
         if (amount > tokenLimit[token]) revert OverLimit();
         if (tokenLimit[token] == 0) revert NotAllowed();
@@ -715,9 +1057,7 @@ contract PQAgentAccount {
         nonce = current + 1;
         _spend(tokenWindows[token], tokenPeriodLimit[token], amount, _window());
 
-        // transfer(address,uint256). Some tokens return nothing instead of true.
-        (bool success, bytes memory result) = token.call(abi.encodeWithSelector(0xa9059cbb, to, amount));
-        if (!success || (result.length != 0 && !abi.decode(result, (bool)))) revert CallFailed();
+        _tokenCall(token, abi.encodeWithSelector(0xa9059cbb, to, amount));
         emit TokenSent(current, token, to, amount);
     }
 
@@ -725,7 +1065,7 @@ contract PQAgentAccount {
     /// @dev Tightening applies at once. So does the first limit of a token the account holds none of, as
     ///      there is nothing to take yet. Every other loosening waits for the delay.
     function setTokenLimits(address token, uint256 newLimit, uint256 newPeriodLimit) external onlySelf {
-        if (token == address(this) || token.code.length == 0) revert NotAToken();
+        _requireToken(token);
         uint256 oldLimit = tokenLimit[token];
         uint256 oldPeriod = tokenPeriodLimit[token];
         bool loosens;
@@ -841,7 +1181,7 @@ contract PQAgentAccount {
         external
         nonReentrant
     {
-        if (block.timestamp > deadline) revert Expired();
+        _notExpired(deadline);
         if (guardianKeyHash == bytes32(0)) revert NoGuardian();
         if (keccak256(guardianKey) != guardianKeyHash) revert WrongKey();
         if (newKeyHash == bytes32(0) || newKeyHash == publicKeyHash || newKeyHash == guardianKeyHash) {
@@ -856,9 +1196,9 @@ contract PQAgentAccount {
 
     /// @notice The owner refuses a requested rotation, at any time before it is executed.
     function cancelRotate(bytes calldata publicKey, bytes calldata signature, uint256 deadline) external nonReentrant {
-        if (block.timestamp > deadline) revert Expired();
+        _notExpired(deadline);
         if (pendingKeyHash == bytes32(0)) revert NothingPending();
-        if (keccak256(publicKey) != publicKeyHash) revert WrongKey();
+        _requireOwner(publicKey);
         _verify(publicKey, cancelDigest(deadline), signature);
         _clearRotation();
     }
@@ -894,8 +1234,12 @@ contract PQAgentAccount {
     // ---- Policy: only through a post-quantum signed `execute` targeting this contract ----
 
     modifier onlySelf() {
-        if (msg.sender != address(this)) revert OnlySelf();
+        _onlySelf();
         _;
+    }
+
+    function _onlySelf() private view {
+        if (msg.sender != address(this)) revert OnlySelf();
     }
 
     /// @notice Removing a recipient, or cancelling a queued one, applies at once. Adding one waits for the

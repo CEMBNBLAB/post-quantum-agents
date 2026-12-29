@@ -13,7 +13,7 @@ const agent = sdk.generateMlDsa65KeyPair(new Uint8Array(32).fill(2));
 
 test('the bytecode is the one the web app deploys', () => {
   const web = readFileSync(new URL('../../../artifacts/post-quantum-agents/src/lib/onchain/contract.ts', import.meta.url), 'utf8');
-  assert.equal(sdk.PQ_AGENT_ACCOUNT_V6_BYTECODE, web.match(/export const BYTECODE = '(0x[0-9a-f]+)'/)![1]);
+  assert.equal(sdk.PQ_AGENT_ACCOUNT_V7_BYTECODE, web.match(/export const BYTECODE = '(0x[0-9a-f]+)'/)![1]);
 });
 
 test('keys: a seed gives the same key, and the hash is keccak256 of the public key', () => {
@@ -70,8 +70,8 @@ test('signed actions verify, and their relay payloads carry no secret', () => {
 
 test('wallet creation appends the constructor arguments and checks the policy', () => {
   const made = sdk.prepareWalletCreation({ ownerPublicKey: owner.publicKey, limit: 10n, periodLimit: 20n, funding: 5n });
-  assert.ok(made.data.startsWith(sdk.PQ_AGENT_ACCOUNT_V6_BYTECODE));
-  assert.equal(made.data.length, sdk.PQ_AGENT_ACCOUNT_V6_BYTECODE.length + 7 * 64);
+  assert.ok(made.data.startsWith(sdk.PQ_AGENT_ACCOUNT_V7_BYTECODE));
+  assert.equal(made.data.length, sdk.PQ_AGENT_ACCOUNT_V7_BYTECODE.length + 7 * 64);
   assert.equal(made.value, 5n);
   assert.throws(() => sdk.prepareWalletCreation({ ownerPublicKey: owner.publicKey, limit: 1n, chainId: 1 }), RangeError);
 });

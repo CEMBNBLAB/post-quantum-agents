@@ -50,7 +50,7 @@ router.get("/relay", async (_req, res): Promise<void> => {
 // Bots send no Origin header. An agent payment may come from one: its ML-DSA signature is the authority,
 // and no cookie is involved. The Origin header is not a security boundary here; limits and checks are.
 const sameOriginOrBot: typeof requireSameOrigin = (req, res, next) =>
-  req.get("origin") === EXTENSION_ORIGIN || (!req.get("origin") && (req.body as { action?: unknown } | undefined)?.action === "agent")
+  req.get("origin") === EXTENSION_ORIGIN || (!req.get("origin") && ["agent", "agentToken", "agentCall"].includes(String((req.body as { action?: unknown } | undefined)?.action)))
     ? next() : requireSameOrigin(req, res, next);
 
 router.post("/relay", sameOriginOrBot, async (req, res): Promise<void> => {

@@ -41,7 +41,7 @@ const { keccak256 } = (await import('ethers')).ethers;
 const runtime = (file, name) => readFileSync(new URL(`../../artifacts/post-quantum-agents/src/lib/onchain/${file}`, import.meta.url), 'utf8')
   .match(new RegExp(`export const ${name} = '(0x[0-9a-f]+)'`))[1];
 const published = Object.fromEntries([
-  ['v6', 'contract.ts', 'RUNTIME'], ['v6Initial', 'contract-v6-initial.ts', 'RUNTIME_V6_INITIAL'], ['v5', 'contract-v5.ts', 'RUNTIME_V5'],
+  ['v7', 'contract.ts', 'RUNTIME'], ['v6', 'contract-v6.ts', 'RUNTIME_V6'], ['v6Initial', 'contract-v6-initial.ts', 'RUNTIME_V6_INITIAL'], ['v5', 'contract-v5.ts', 'RUNTIME_V5'],
   ['v4', 'contract-v4.ts', 'RUNTIME_V4'], ['v3', 'contract-v3.ts', 'RUNTIME_V3'], ['v2', 'contract-v2.ts', 'RUNTIME_V2'], ['v1', 'contract-v1.ts', 'RUNTIME_V1'],
 ].map(([version, file, name]) => [version, keccak256(runtime(file, name))]));
 writeFileSync(

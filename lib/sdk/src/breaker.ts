@@ -95,7 +95,7 @@ export function sessionAgentDigest(p: AccountContext & { agentKeyHash: string; a
 const bytes32 = (text: string): Hex => toHex(Uint8Array.from({ length: 32 }, (_, i) => text.charCodeAt(i) || 0));
 
 // Revoked and expired agents are refused outright and never recorded.
-export const VIOLATION_NAMES = ['TARGET_NOT_ALLOWED', 'OVER_LIMIT', 'OVER_PERIOD_LIMIT', 'TOO_MANY_PAYMENTS'] as const;
+export const VIOLATION_NAMES = ['TARGET_NOT_ALLOWED', 'OVER_LIMIT', 'OVER_PERIOD_LIMIT', 'TOO_MANY_PAYMENTS', 'TOKEN_NOT_ALLOWED', 'CALL_NOT_ALLOWED', 'APPROVAL_NOT_ALLOWED'] as const;
 export type Violation = (typeof VIOLATION_NAMES)[number];
 export const VIOLATION_CODES = Object.fromEntries(VIOLATION_NAMES.map((n) => [n, bytes32(n)])) as Record<Violation, Hex>;
 /** Null for zero (no violation) and for anything this version does not know. */

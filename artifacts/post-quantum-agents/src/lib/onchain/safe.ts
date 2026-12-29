@@ -9,6 +9,7 @@ import { RUNTIME_V3 } from './contract-v3.ts';
 import { RUNTIME_V4 } from './contract-v4.ts';
 import { RUNTIME_V5 } from './contract-v5.ts';
 import { RUNTIME_V6_INITIAL } from './contract-v6-initial.ts';
+import { RUNTIME_V6 } from './contract-v6.ts';
 
 export const DAY = 24 * 60 * 60;
 
@@ -69,7 +70,7 @@ export async function readSafe(provider: Provider, address: string) {
   // Older wallets keep working: token limits need v3 or later, session agents v4 or later.
   // The first v6 is still version 6, but has the older cold-key and breaker rules.
   const initialV6 = runtime === RUNTIME_V6_INITIAL;
-  const version = runtime === RUNTIME || initialV6 ? 6 : runtime === RUNTIME_V5 ? 5 : runtime === RUNTIME_V4 ? 4 : runtime === RUNTIME_V3 ? 3 : runtime === RUNTIME_V2 ? 2 : 0;
+  const version = runtime === RUNTIME ? 7 : runtime === RUNTIME_V6 || initialV6 ? 6 : runtime === RUNTIME_V5 ? 5 : runtime === RUNTIME_V4 ? 4 : runtime === RUNTIME_V3 ? 3 : runtime === RUNTIME_V2 ? 2 : 0;
   if (!version) return { genuine: false as const };
   const c = new Contract(address, ABI, provider);
   const read = <T,>(name: string) => c.getFunction(name)() as Promise<T>;

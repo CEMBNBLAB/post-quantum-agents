@@ -479,6 +479,8 @@ export const RelayActionInputAction = {
   token: 'token',
   cancelRotate: 'cancelRotate',
   agent: 'agent',
+  agentToken: 'agentToken',
+  agentCall: 'agentCall',
   unfreeze: 'unfreeze',
   requestUnfreeze: 'requestUnfreeze',
 } as const;
@@ -516,7 +518,7 @@ export interface RelayActionInput {
   target?: string;
   /** @maxLength 78 */
   value?: string;
-  /** @maxLength 1202 */
+  /** @maxLength 4098 */
   data?: string;
   /** @pattern ^0x[0-9a-fA-F]{40}$ */
   token?: string;
@@ -524,6 +526,11 @@ export interface RelayActionInput {
   to?: string;
   /** @maxLength 78 */
   amount?: string;
+  /**
+     * agentCall only, v7 wallets
+     * @maxLength 78
+     */
+  approvalAmount?: string;
 }
 
 export interface RelayResult {

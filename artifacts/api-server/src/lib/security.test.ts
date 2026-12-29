@@ -61,3 +61,15 @@ test("only a bare agent payment is accepted without an Origin", () => {
   assert.ok(isBotAgentRequest(body));
   for (const bad of [{ ...body, action: "execute" }, { ...body, data: "0x" }, { ...body, account: "0x1" }, { ...body, value: undefined, extra: 1 }, null, []]) assert.ok(!isBotAgentRequest(bad));
 });
+
+test("bots may also send v7 token payments and calls, with exactly their fields", () => {
+  const a = "0x1111111111111111111111111111111111111111";
+  const base = { account: a, publicKey: "k", signature: "s", deadline: 1 };
+  const token = { ...base, action: "agentToken", token: a, to: a, amount: "1" };
+  const call = { ...base, action: "agentCall", target: a, value: "0", data: "0x12345678", approvalAmount: "0" };
+  assert.ok(isBotAgentRequest(token));
+  assert.ok(isBotAgentRequest(call));
+  for (const bad of [{ ...token, target: a }, { ...token, to: "0x1" }, { ...call, approvalAmount: undefined, x: 1 }, { ...call, action: "execute" }, { ...base, action: "toString" }]) {
+    assert.ok(!isBotAgentRequest(bad));
+  }
+});

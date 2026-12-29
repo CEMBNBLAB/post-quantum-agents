@@ -2,8 +2,8 @@
 export type ContractKind = 'account' | 'circle' | 'privateCircle' | 'launchpad';
 
 export async function identify(code: string) {
-  const [account, accountV6Initial, accountV5, accountV4, accountV3, accountV2, accountV1, circle, circleV2, circleV1, priv, privV3, privV1, privV2, launchpad, launchpadV1] = await Promise.all([
-    import('./contract'), import('./contract-v6-initial'), import('./contract-v5'), import('./contract-v4'), import('./contract-v3'), import('./contract-v2'), import('./contract-v1'),
+  const [account, accountV6, accountV6Initial, accountV5, accountV4, accountV3, accountV2, accountV1, circle, circleV2, circleV1, priv, privV3, privV1, privV2, launchpad, launchpadV1] = await Promise.all([
+    import('./contract'), import('./contract-v6'), import('./contract-v6-initial'), import('./contract-v5'), import('./contract-v4'), import('./contract-v3'), import('./contract-v2'), import('./contract-v1'),
     import('./circle-contract'), import('./circle-contract-v2'), import('./circle-contract-v1'),
     import('./private-contract'), import('./private-contract-v3'), import('./private-contract-v1'), import('./private-contract-v2'),
     import('./launchpad-contract'), import('./launchpad-contract-v1'),
@@ -11,7 +11,8 @@ export async function identify(code: string) {
   const list: [string, ContractKind, number, string][] = [
     [launchpad.RUNTIME, 'launchpad', 2, 'PQLaunchpad v2'],
     [launchpadV1.RUNTIME_V1, 'launchpad', 1, 'PQLaunchpad v1'],
-    [account.RUNTIME, 'account', 6, 'PQAgentAccount v6 (PQ Safe Wallet with SLH-DSA cold key and circuit breaker)'],
+    [account.RUNTIME, 'account', 7, 'PQAgentAccount v7 (PQ Safe Wallet with agent token payments and allowlisted calls)'],
+    [accountV6.RUNTIME_V6, 'account', 6, 'PQAgentAccount v6 (PQ Safe Wallet with SLH-DSA cold key and circuit breaker)'],
     [accountV6Initial.RUNTIME_V6_INITIAL, 'account', 6, 'PQAgentAccount v6 (initial, before cold-key lock)'],
     [accountV5.RUNTIME_V5, 'account', 5, 'PQAgentAccount v5 (PQ Safe Wallet with timelocked recipients)'],
     [accountV4.RUNTIME_V4, 'account', 4, 'PQAgentAccount v4 (PQ Safe Wallet with session agents)'],

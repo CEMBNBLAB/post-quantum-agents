@@ -11,6 +11,7 @@ import { ACCOUNT_CODE } from '../../../artifacts/api-server/src/lib/account-code
 import { checkRegistration } from '../../../artifacts/api-server/src/lib/registry.ts';
 import { NO_AGENT, signRegistration } from '../../../lib/hub-protocol/src/registry.ts';
 import { RUNTIME } from '../../../artifacts/post-quantum-agents/src/lib/onchain/contract.ts';
+import { RUNTIME_V6 } from '../../../artifacts/post-quantum-agents/src/lib/onchain/contract-v6.ts';
 import { RUNTIME_V5 } from '../../../artifacts/post-quantum-agents/src/lib/onchain/contract-v5.ts';
 import { RUNTIME_V6_INITIAL } from '../../../artifacts/post-quantum-agents/src/lib/onchain/contract-v6-initial.ts';
 import { readBreaker, readSafe } from '../../../artifacts/post-quantum-agents/src/lib/onchain/safe.ts';
@@ -72,12 +73,13 @@ function node({ net, account }) {
 }
 
 test('the earlier v6 is a different, recognised runtime, labelled as such', async () => {
-  assert.notEqual(RUNTIME_V6_INITIAL, RUNTIME);
-  assert.deepEqual([ACCOUNT_CODE.v6, ACCOUNT_CODE.v6Initial], [ethers.keccak256(RUNTIME), HASH]);
+  assert.notEqual(RUNTIME_V6_INITIAL, RUNTIME_V6);
+  assert.deepEqual([ACCOUNT_CODE.v7, ACCOUNT_CODE.v6, ACCOUNT_CODE.v6Initial], [ethers.keccak256(RUNTIME), ethers.keccak256(RUNTIME_V6), HASH]);
   assert.equal(INITIAL_V6_CODE_HASH, HASH);
   const initial = await identify(RUNTIME_V6_INITIAL);
   assert.deepEqual([initial.kind, initial.version, initial.name], ['account', 6, 'PQAgentAccount v6 (initial, before cold-key lock)']);
-  assert.match((await identify(RUNTIME)).name, /v6 \(PQ Safe Wallet/);
+  assert.match((await identify(RUNTIME)).name, /v7 \(PQ Safe Wallet/);
+  assert.match((await identify(RUNTIME_V6)).name, /v6 \(PQ Safe Wallet/);
   assert.equal((await identify(RUNTIME_V5)).version, 5);
 });
 
