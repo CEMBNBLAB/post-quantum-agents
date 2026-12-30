@@ -23,6 +23,9 @@ const AgentClassicPage = lazy(() => import('@/pages/agent-classic'));
 const WalletPage = lazy(() => import('@/pages/wallet'));
 const VerifyPage = lazy(() => import('@/pages/verify'));
 const LaunchpadPage = lazy(() => import('@/pages/launchpad'));
+const LaunchPage = lazy(() => import('@/pages/launch'));
+const LaunchSandboxPage = lazy(() => import('@/pages/launch-sandbox'));
+const LaunchJudgesPage = lazy(() => import('@/pages/launch-judges'));
 const SdkPage = lazy(() => import('@/pages/sdk'));
 const DevelopersPage = lazy(() => import('@/pages/developers'));
 const MuaPage = lazy(() => import('@/pages/mua'));
@@ -74,6 +77,15 @@ function App() {
                 </Route>
                 <Route path="/launchpad">
                   <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><LaunchpadPage tab="quantum" /></Suspense>
+                </Route>
+                <Route path="/launch">
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><LaunchPage /></Suspense>
+                </Route>
+                <Route path="/launch/sandbox">
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><LaunchSandboxPage /></Suspense>
+                </Route>
+                <Route path="/launch/judges">
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><LaunchJudgesPage /></Suspense>
                 </Route>
                 <Route path="/presale">
                   <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><LaunchpadPage tab="presale" /></Suspense>

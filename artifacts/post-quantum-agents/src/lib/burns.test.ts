@@ -3,23 +3,24 @@ import assert from 'node:assert/strict';
 import { BURNS, fromWei, groupDigits, ledgerView, parseBurns, parseFlywheel } from './burns.ts';
 
 const report = {
-  chainId: 56, source: 'live', totalBurned: { raw: '2261022836671367471762740' }, totalSupply: { raw: '1000000000000000000000000000' },
-  ledgerMatchesDeadBalance: true, updatedAt: '2026-12-28T12:00:00.000Z', burns: BURNS,
+  chainId: 56, source: 'live', totalBurned: { raw: '2947383296948033323957579' }, totalSupply: { raw: '1000000000000000000000000000' },
+  ledgerMatchesDeadBalance: true, updatedAt: '2026-12-29T23:00:00.000Z', burns: BURNS,
 };
 
 test('the built-in ledger alone gives the burn totals', () => {
   const v = ledgerView();
-  assert.deepEqual([v.source, v.burned, v.net, v.totalSupply, v.percent, v.matches], ['ledger-fallback', '2261022.84', '997738977.16', '1000000000.00', '0.2261', null]);
+  assert.deepEqual([v.source, v.burned, v.net, v.totalSupply, v.percent, v.matches], ['ledger-fallback', '2947383.30', '997052616.70', '1000000000.00', '0.2947', null]);
   assert.deepEqual(v.burns.map((b) => [b.index, b.amount, b.amountExact, b.block, b.date]), [
     [1, '1068230.72', '1068230.7181264437', 141849723, '2026-12-27'],
     [2, '1192792.12', '1192792.1185449236', 141971986, '2026-12-28'],
+    [3, '686360.46', '686360.4602766659', 142257832, '2026-12-29'],
   ]);
   for (const b of v.burns) assert.match(b.tx, /^0x[0-9a-f]{64}$/);
 });
 
 test('an API answer is read with the same rounding', () => {
   const v = parseBurns(report);
-  assert.deepEqual([v.source, v.burned, v.percent, v.matches, v.updatedAt], ['live', '2261022.84', '0.2261', true, report.updatedAt]);
+  assert.deepEqual([v.source, v.burned, v.percent, v.matches, v.updatedAt], ['live', '2947383.30', '0.2947', true, report.updatedAt]);
 });
 
 test('a broken answer is refused, and broken ledger rows fall back to the built-in ledger', () => {

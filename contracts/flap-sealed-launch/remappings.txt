@@ -1,0 +1,7 @@
+src/flap/=contracts/flap/
+forge-std/=lib/forge-std/src/
+@openzeppelin/=lib/openzeppelin-contracts/contracts/
+@openzeppelin-contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/contracts/
+solady/=lib/solady/src/
+@fhevm/solidity/=node_modules/@fhevm/solidity/
+encrypted-types/=node_modules/encrypted-types/

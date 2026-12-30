@@ -511,7 +511,7 @@ function PaymentCard({
       </p>
       {vaultVersion >= 6 && p.executor && (
         <p className="mono mt-1 text-xs text-muted-foreground" data-testid="text-mua-executor">
-          {t('Executor wallet:', 'Yürütücü cüzdan:', '执行钱包：')} {p.executor}
+          {t('Executor wallet (only this proposing wallet can press Send it):', 'Yürütücü cüzdan (Gönder butonunu yalnızca öneren bu cüzdan çalıştırabilir):', '执行钱包（仅此发起钱包可点击发送）：')} {p.executor}
         </p>
       )}
 
@@ -1313,6 +1313,7 @@ export default function PrivateVault({ circle, me, seed, secretKey, busy, run, u
               {vault.version >= 6 && pinConfigured && (
                 <Field id="p-passphrase" label={t('Signing passphrase', 'İmza parolası', '签名口令')}>
                   <input id="p-passphrase" type="password" className="field max-w-xs" value={proposePin} onChange={(e) => setProposePin(e.target.value)} data-testid="input-mua-propose-passphrase" />
+                  <p className="mt-1 text-xs text-muted-foreground">{t('Proposing also signs. Enter your normal or silent duress passphrase here.', 'Önermek aynı zamanda imzalar. Normal veya sessiz baskı parolanı buraya gir.', '发起提议同时完成签名。在此输入普通口令或静默胁迫口令。')}</p>
                 </Field>
               )}
               <button type="submit" className="btn btn-ink" disabled={busy} data-testid="button-mua-propose">{t('Encrypt, sign and propose (needs a wallet)', 'Şifrele, imzala ve öner (cüzdan gerekir)', '加密、签名并提议（需要钱包）')}</button>

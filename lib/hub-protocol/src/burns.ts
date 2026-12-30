@@ -20,6 +20,7 @@ export interface Burn {
 const LEDGER = [
   { wei: 1068230718126443805016888n, amountExact: '1068230.7181264437', block: 141849723, date: '2026-12-27', tx: '0xa789478a25e060d0205870160bb333f0c7285cd9c295092636f940bc735e3be9' },
   { wei: 1192792118544923666745852n, amountExact: '1192792.1185449236', block: 141971986, date: '2026-12-28', tx: '0xc51b12e6df261d0fb016be0a6383a3671435b8e24b2e3112e6390e9a36f163c1' },
+  { wei: 686360460276665852194839n, amountExact: '686360.4602766659', block: 142257832, date: '2026-12-29', tx: '0x3d86c1a3614ab8fbcb266500e4ee006463c6c392cc506160364b2c64f578f8d2' },
 ];
 
 /** `numerator / denominator` with `places` decimals, rounded half up. Neither may be negative. */

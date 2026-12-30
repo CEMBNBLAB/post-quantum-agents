@@ -1,0 +1,27 @@
+{
+  "name": "pq-sealed-launch",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PQ Sealed Launch — Zama FHE encrypted Flap Pool Launch (lf-v1 + pl-v1) with BEP-736 ML-DSA-65 post-quantum treasury and Silent Duress Freeze",
+  "scripts": {
+    "build": "forge build --sizes",
+    "test:forge": "forge test -vv",
+    "test:mldsa": "node --test test/mldsa-e2e.test.mjs",
+    "test": "forge test -vv && node --test test/mldsa-e2e.test.mjs",
+    "deploy:testnet": "npx tsx scripts/deploy-testnet.ts",
+    "e2e:testnet": "npx tsx scripts/e2e-testnet.ts"
+  },
+  "dependencies": {
+    "@fhevm/solidity": "^0.14.9",
+    "@noble/hashes": "2.5.1",
+    "@noble/post-quantum": "0.8.1",
+    "ethers": "^6.18.0"
+  },
+  "devDependencies": {
+    "@ethereumjs/common": "^10.2.0",
+    "@ethereumjs/evm": "^10.2.0",
+    "@ethereumjs/util": "^10.2.0",
+    "solc": "0.8.28"
+  }
+}

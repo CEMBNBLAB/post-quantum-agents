@@ -30,7 +30,7 @@ test("amounts and percentages round half up with bigint math", () => {
   assert.equal(formatPqa(5n * 10n ** 15n), "0.01");
   assert.equal(formatPqa(5n * 10n ** 15n - 1n), "0.00");
   assert.equal(formatPqa(999999999n * E18 + 995n * 10n ** 15n), "1000000000.00");
-  assert.equal(percentOfFixedSupply(LEDGER_SUM_WEI), "0.2261");
+  assert.equal(percentOfFixedSupply(LEDGER_SUM_WEI), "0.2947");
   assert.equal(percentOfFixedSupply(500n * E18), "0.0001");
   assert.equal(percentOfFixedSupply(SUPPLY), "100.0000");
 });
@@ -39,14 +39,14 @@ test("a live reading gives the burned and circulating amounts and checks them ag
   const { state, tracker } = fake();
   const r = await tracker.get();
   assert.deepEqual([r.chainId, r.source, r.blockNumber, r.fixedSupply], [56, "live", 141_972_000, "1000000000"]);
-  assert.equal(r.deadBalance.formatted, "2261022.84");
+  assert.equal(r.deadBalance.formatted, "2947383.30");
   assert.equal(r.totalBurned.raw, LEDGER_SUM_WEI.toString());
-  assert.equal(r.burnedPercentOfFixedSupply, 0.2261);
+  assert.equal(r.burnedPercentOfFixedSupply, 0.2947);
   assert.equal(r.netCirculatingSupply.raw, (SUPPLY - LEDGER_SUM_WEI).toString());
-  assert.equal(r.netCirculatingSupply.formatted, "997738977.16");
+  assert.equal(r.netCirculatingSupply.formatted, "997052616.70");
   assert.equal(r.ledgerMatchesDeadBalance, true);
   assert.equal(r.updatedAt, new Date(state.time).toISOString());
-  assert.deepEqual(r.burns.map((b) => [b.index, b.amount, b.block]), [[1, "1068230.72", 141849723], [2, "1192792.12", 141971986]]);
+  assert.deepEqual(r.burns.map((b) => [b.index, b.amount, b.block]), [[1, "1068230.72", 141849723], [2, "1192792.12", 141971986], [3, "686360.46", 142257832]]);
   assert.equal(state.calls.find((c) => c.data?.startsWith("0x70a08231"))!.data, `0x70a08231${"dead".padStart(64, "0")}`);
 });
 
@@ -104,7 +104,7 @@ test("with no reading at all the endpoint answers 200 from the ledger, on both p
       const body = (await res.json()) as Awaited<ReturnType<typeof tracker.get>>;
       assert.deepEqual([body.source, body.updatedAt, body.blockNumber, body.ledgerMatchesDeadBalance], ["ledger-fallback", null, null, null]);
       assert.equal(body.totalSupply.formatted, "1000000000.00");
-      assert.equal(body.totalBurned.formatted, "2261022.84");
+      assert.equal(body.totalBurned.formatted, "2947383.30");
       assert.equal(body.burns.length, BURNS.length);
     }
   } finally {
@@ -136,7 +136,7 @@ test("with a splitter address the flywheel is live and reads its counters", asyn
 test("a failed flywheel read gives zeros and leaves the burn figures alone", async () => {
   const zero = { epochs: "0", totalBnbProcessed: "0", totalBuybackBnb: "0", totalPqaBurned: "0" };
   const partial = await fake({ splitter: SPLITTER, stats: { "0xa686f400": 3n } }).tracker.get();
-  assert.deepEqual([partial.source, partial.totalBurned.formatted, partial.flywheel.status, partial.flywheel.onChainStats], ["live", "2261022.84", "live", zero]);
+  assert.deepEqual([partial.source, partial.totalBurned.formatted, partial.flywheel.status, partial.flywheel.onChainStats], ["live", "2947383.30", "live", zero]);
   const down = await fake({ splitter: SPLITTER, stats: STATS, bad: () => true }).tracker.get();
   assert.deepEqual([down.source, down.flywheel.status, down.flywheel.onChainStats], ["ledger-fallback", "live", zero]);
 });

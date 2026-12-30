@@ -516,3 +516,20 @@ html:lang(zh-CN) [class*='tracking-'] { letter-spacing: 0; }
 @media (prefers-reduced-motion: reduce) {
   .mua-float, .mua-hop { animation: none; }
 }
+
+.swiss-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(50, 12, 26, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(50, 12, 26, 0.05) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+.card-swiss { background: #FFFFFF; border: 1.5px solid #320C1A; box-shadow: 3px 3px 0px #320C1A; }
+.card-swiss-soft { background: #FFF9FA; border: 1.5px solid #320C1A; }
+.card-swiss-dark { background: #320C1A; color: #FAF0F2; border: 1.5px solid #320C1A; box-shadow: 3px 3px 0px #0D6361; }
+.btn-primary { background: #0D6361; color: #FAF0F2; border: 1.5px solid #320C1A; box-shadow: 2px 2px 0px #320C1A; transition: transform 0.1s ease, box-shadow 0.1s ease; }
+.btn-primary:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0px #320C1A; }
+.btn-primary:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0px #320C1A; }
+.btn-secondary { background: #FAF0F2; color: #320C1A; border: 1.5px solid #320C1A; box-shadow: 2px 2px 0px #320C1A; transition: transform 0.1s ease, box-shadow 0.1s ease; }
+.btn-secondary:hover { background: #F4AEBE; transform: translate(-1px, -1px); box-shadow: 3px 3px 0px #320C1A; }
+.btn-madder { background: #CC3419; color: #FAF0F2; border: 1.5px solid #320C1A; box-shadow: 2px 2px 0px #320C1A; transition: transform 0.1s ease, box-shadow 0.1s ease; }
+.btn-madder:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0px #320C1A; }

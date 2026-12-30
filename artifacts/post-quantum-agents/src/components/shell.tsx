@@ -153,6 +153,7 @@ function useNavigation() {
     { href: '/developers', label: t('Agent Wallet API', 'Ajan Cüzdanı API’si', '代理钱包 API') },
   ];
   const launchpad: NavLink = { href: '/launchpad', label: 'Launchpad', also: ['/presale'] };
+  const sealedLaunch: NavLink = { href: '/launch', label: t('Sealed Launch', 'Gizli Lansman', '隐私发射') };
   const nft: NavLink = { href: '/nft', label: t('NFTs', 'NFT’ler', 'NFT') };
   const pqa: NavLink = { href: '/burns', label: '$PQA' };
   const docs: NavLink = { href: '/docs', label: t('Docs', 'Dokümanlar', '文档'), also: ['/how', '/sdk', '/chains', '/verify', '/lab'] };
@@ -161,13 +162,13 @@ function useNavigation() {
       { id: 'wallet', label: t('Wallet', 'Cüzdan', '钱包'), links: wallet },
       { id: 'agents', label: t('AI Agents', 'AI Ajanlar', 'AI 代理'), links: agents },
     ],
-    singles: [launchpad, nft, pqa],
+    singles: [launchpad, sealedLaunch, nft, pqa],
     docs,
   };
 }
 
 const testName = (href: string) => href.slice(1);
-const topItem = 'inline-flex h-11 items-center gap-1 whitespace-nowrap px-2 font-bold transition-colors xl:px-3';
+const topItem = 'inline-flex h-11 items-center gap-1 whitespace-nowrap px-1 text-sm font-bold transition-colors xl:px-2';
 
 export function Shell({ children }: { children: ReactNode }) {
   const { t } = useLang();
@@ -205,7 +206,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </a>
 
       <header className="sticky top-0 z-40 border-b-2 border-ink bg-rose">
-        <div className="wrap flex h-[4.5rem] items-center gap-1 max-sm:px-3 min-[400px]:gap-1.5 sm:gap-3">
+        <div className="wrap flex h-[4.5rem] items-center gap-1 max-sm:px-3 min-[400px]:gap-1.5 sm:gap-3 lg:gap-1.5 xl:gap-3">
           <Link href="/" className="display flex shrink-0 items-center gap-1 whitespace-nowrap text-[0.72rem] min-[360px]:text-[0.8rem] min-[400px]:gap-1.5 sm:gap-3 sm:text-lg lg:text-base" data-testid="link-home">
             <Mark className="size-6 shrink-0 min-[360px]:size-7 sm:size-9" />
             <span className="leading-none">
@@ -215,7 +216,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </span>
           </Link>
 
-          <nav className="ml-2 hidden items-center lg:flex xl:ml-6" aria-label={t('Main', 'Ana menü', '主菜单')}>
+          <nav className="ml-2 hidden items-center lg:ml-0 lg:flex xl:ml-4" aria-label={t('Main', 'Ana menü', '主菜单')}>
             {groups.map((g) => (
               <DropdownMenu key={g.id} modal={false}>
                 <DropdownMenuTrigger className={cn(topItem, 'group', g.links.some(isCurrent) ? 'bg-ink text-paper' : 'hover:bg-ink/10')} data-testid={`button-nav-${g.id}`}>
@@ -238,7 +239,7 @@ export function Shell({ children }: { children: ReactNode }) {
             ))}
           </nav>
 
-          <div className="ml-auto flex shrink-0 items-center gap-1 min-[400px]:gap-1.5 sm:gap-3">
+          <div className="ml-auto flex shrink-0 items-center gap-1 min-[400px]:gap-1.5 sm:gap-3 lg:gap-1.5 xl:gap-3">
             <Link href={docs.href} aria-current={current(docs)} className={cn('link hidden min-h-11 items-center text-sm sm:inline-flex', isCurrent(docs) && 'text-madder')} data-testid="link-nav-docs">
               {docs.label}
             </Link>
@@ -294,7 +295,7 @@ function Footer() {
       <Link href={l.href} className={link} data-testid={`link-footer-${testName(l.href)}`}>{l.label}</Link>
     </li>
   );
-  const product: NavLink[] = [...wallet, { href: '/agent', label: t('AI Agents', 'AI Ajanlar', 'AI 代理') }, agents[1]!, singles[0]!, singles[1]!];
+  const product: NavLink[] = [...wallet, { href: '/agent', label: t('AI Agents', 'AI Ajanlar', 'AI 代理') }, agents[1]!, singles[0]!, singles[1]!, singles[2]!];
   const learn: NavLink[] = [
     { href: docs.href, label: t('Docs Hub', 'Doküman Merkezi', '文档中心') },
     { href: '/how', label: t('How it works', 'Nasıl çalışır', '运作方式') },

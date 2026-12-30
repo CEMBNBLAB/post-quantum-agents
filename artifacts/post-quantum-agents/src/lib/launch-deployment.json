@@ -1,0 +1,35 @@
+{
+  "network": "BSC Testnet",
+  "chainId": 97,
+  "explorerBaseUrl": "https://testnet.bscscan.com",
+  "sourcifyBaseUrl": "https://repo.sourcify.dev/97",
+  "status": "deployed-bsc-testnet",
+  "deployedAt": "2026-12-30T09:49:40.174Z",
+  "liveInfrastructure": {
+    "flapPortal": "0x000042108465206185A077Edc3F3fd2b49060000",
+    "flapGuardian": "0x00004d58290854c5E9880F4b5B1993c6Ad8b0000",
+    "flapTestUSD": "0x190C989D5665a0e404B444b53CAE9AbCfb600157",
+    "bep736Precompile": "0x0000000000000000000000000000000000000071"
+  },
+  "contracts": {
+    "confidentialUSD": "0x0907D8983f41D099A517f5B2749e9e388707EDE7",
+    "pqSealedLauncherFactory": "0x65CAAf3758bB63da9186afd3600f6880c6243C10",
+    "pqSealedLauncherImplementation": "0x1D01b95076906A764729c7233E974C87019f15A6",
+    "pqSealedVaultFactory": "0x08E91EBb793e169f5f41A30a152d4cFd27D12FE7",
+    "pqSealedVaultImplementation": "0xd42c582e69c98Fd1c67d098e0124ba8355b53adc",
+    "sampleLauncherProxy": "0xDB628BA4eb7859211D46308b4dbd76e31DF14c69",
+    "predictedToken7777": "0xAF46fbbC62B88EA48752f4B6d6Cd775B2B747777"
+  },
+  "proofTransactions": {
+    "factoryDeployTx": "0x6037779ec8e76b7a2d625bb988981712299377f4154b57eb6cc83ca683e2c308",
+    "vaultFactoryDeployTx": "0xd3c796823991226d1b0734b2e9d93871835d1c607a47f16c6202dbbc8abdb523",
+    "confidentialUsdDeployTx": "0x9c7e79997000385568b7e62bde09adb78248438668ebf6e78d957674c7e69343",
+    "sampleFlapPortalLaunchTx": "0x44d874287ad4f25071bb2a9fcfbcb373aaebb2ce729254e09b3ff738d5cb3aac",
+    "sampleEncryptedRaiseTx": "0x9cfc43cc0c05d317800ab9fb8a911e7023d388441411f23d24d60bd4a1fa9ef9",
+    "sampleOperatorApprovalTx": "0x7e2c0eb17d56d9dfd65d2efce4ebd1d7a050786dd3898de4abff0355e45b0354",
+    "sampleAllocationProofTx": null,
+    "sampleNormalWithdrawTx": null,
+    "sampleDuressFreezeTx": null,
+    "sampleUnfreezeTx": null
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "chainId": 97,
+  "deployedAt": "2026-12-30T09:49:40.174Z",
+  "deployer": "0x6641584693250DC176756ee0c824F44c976Ca2BD",
+  "portal": "0x000042108465206185A077Edc3F3fd2b49060000",
+  "guardian": "0x00004d58290854c5E9880F4b5B1993c6Ad8b0000",
+  "flapTestUSD": "0x190C989D5665a0e404B444b53CAE9AbCfb600157",
+  "confidentialUSD": "0x0907D8983f41D099A517f5B2749e9e388707EDE7",
+  "launcherFactory": "0x65CAAf3758bB63da9186afd3600f6880c6243C10",
+  "launcherFactorySpec": "lf-v1",
+  "launcherBeacon": "0xB2C0e3330Cfca31Ce4118dE1F385943cB93B7784",
+  "launcherImplementation": "0x1D01b95076906A764729c7233E974C87019f15A6",
+  "vaultFactory": "0x08E91EBb793e169f5f41A30a152d4cFd27D12FE7",
+  "vaultFactorySpec": "pl-v1",
+  "vaultBeacon": "0x2060Cd45bD3f275f3477191cc7967bC9A7B05cDa",
+  "vaultImplementation": "0xd42c582e69c98Fd1c67d098e0124ba8355b53adc",
+  "deployTxs": {
+    "confidentialUSD": "0x9c7e79997000385568b7e62bde09adb78248438668ebf6e78d957674c7e69343",
+    "launcherFactory": "0x6037779ec8e76b7a2d625bb988981712299377f4154b57eb6cc83ca683e2c308",
+    "vaultFactory": "0xd3c796823991226d1b0734b2e9d93871835d1c607a47f16c6202dbbc8abdb523"
+  },
+  "remainingBalanceBNB": "0.016872005932551229",
+  "liveE2E": {
+    "executedAt": "2026-12-30T09:52:07.618Z",
+    "bep736LiveVerify": false,
+    "sampleLauncher": "0xDB628BA4eb7859211D46308b4dbd76e31DF14c69",
+    "predictedToken7777": "0xAF46fbbC62B88EA48752f4B6d6Cd775B2B747777",
+    "launchSalt": "0x95c6f68c6ea676a60fc5f5c50e30c861494be944da20b64f7504bbcf60770cf3",
+    "cUSDEncryptedBalanceHandle": "0x89c90e53ed901c1dca3f1eb852ada385d49dd8f761ff00000000000000610500",
+    "txs": {
+      "portalNewLauncher": "0x44d874287ad4f25071bb2a9fcfbcb373aaebb2ce729254e09b3ff738d5cb3aac",
+      "flapTestUsdMint": "0x33962dbccc6f39d5545a6b7150bc46c95a5648f2ee5094b4a2842e60d34d51c2",
+      "flapTestUsdApprove": "0xc5e335ba02035e9e554f9199ec769ec92d81f5a64e0514832bdefa1764380c9c",
+      "confidentialUsdWrap": "0x9cfc43cc0c05d317800ab9fb8a911e7023d388441411f23d24d60bd4a1fa9ef9",
+      "confidentialUsdSetOperator": "0x7e2c0eb17d56d9dfd65d2efce4ebd1d7a050786dd3898de4abff0355e45b0354"
+    }
+  }
+}

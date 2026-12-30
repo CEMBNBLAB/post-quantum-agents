@@ -104,8 +104,8 @@ export default function MuaPage() {
           <label className="flex min-h-11 cursor-pointer items-start gap-3 border-2 border-ink p-4">
             <input type="checkbox" className="mt-1 size-5 shrink-0 accent-ink" checked={form.private} onChange={(e) => setForm({ ...form, private: e.target.checked })} data-testid="checkbox-mua-private" />
             <span>
-              <span className="block font-bold">{t('Private vault (v5)', 'Gizli kasa (v5)', '私密金库（v5）')}</span>
-              <span className="block text-sm text-muted-foreground">{t('Balance, amounts, spending limit and sealed counter-offers are encrypted with Zama FHE and held as test cUSDC. Unticked: a plain tBNB vault.', 'Bakiye, tutarlar, harcama limiti ve kapalı karşı teklifler Zama FHE ile şifrelenir, test cUSDC tutulur. İşaretsizse: açık bir tBNB kasası.', '余额、金额、支出限额和密封还价均使用 Zama FHE 加密，并以测试 cUSDC 持有。若不勾选：则创建普通 tBNB 金库。')}</span>
+              <span className="block font-bold">{t('Private vault (v6)', 'Gizli kasa (v6)', '私密金库（v6）')}</span>
+              <span className="block text-sm text-muted-foreground">{t('Balance, amounts, silent duress approvals, hidden voting weights, spending limit and sealed counter-offers are encrypted with Zama FHE and held as test cUSDC. Unticked: a plain tBNB vault.', 'Bakiye, tutarlar, sessiz baskı onayları, gizli oy ağırlıkları, harcama limiti ve kapalı karşı teklifler Zama FHE ile şifrelenir, test cUSDC tutulur. İşaretsizse: açık bir tBNB kasası.', '余额、金额、静默胁迫批准、隐藏投票权重、支出限额和密封还价均使用 Zama FHE 加密，并以测试 cUSDC 持有。若不勾选：则创建普通 tBNB 金库。')}</span>
             </span>
           </label>
           <button type="submit" className="btn btn-ink" disabled={create.isPending} data-testid="button-mua-create">{t('Start the circle', 'Kasayı aç', '创建圈子')}</button>
@@ -131,9 +131,9 @@ export default function MuaPage() {
 
       <section className="border-t-2 border-ink bg-paper py-12 lg:py-16" data-testid="section-mua-v5-features">
         <div className="wrap">
-          <p className="mono text-xs font-bold uppercase tracking-widest text-madder">{t('New in Private Vault v5', 'Gizli Kasa v5 Yenilikleri', '私密金库 v5 新特性')}</p>
+          <p className="mono text-xs font-bold uppercase tracking-widest text-madder">{t('New in Private Vault v6', 'Gizli Kasa v6 Yenilikleri', '私密金库 v6 新特性')}</p>
           <h2 className="display mt-2 text-3xl sm:text-4xl">{t('Confidential rules enforced on encrypted numbers', 'Şifreli sayılar üzerinde çalışan gizli kurallar', '基于密文执行的保密规则')}</h2>
-          <p className="mt-3 max-w-[68ch] text-base leading-relaxed text-muted-foreground">{t('Instead of only hiding amounts, Mua v5 runs vault decisions directly on Zama FHE ciphertexts while keeping every authorization post-quantum (ML-DSA-65). Existing v1–v4 vaults keep working as before.', 'Mua v5 yalnızca tutarları gizlemekle kalmaz; her onayı post-quantum (ML-DSA-65) tutarken kasa kararlarını doğrudan Zama FHE şifreli verileri üzerinde alır. Mevcut v1–v4 kasalar çalışmaya devam eder.', 'Mua v5 不仅隐藏金额，还在保持所有授权为后量子（ML-DSA-65）的同时，直接在 Zama FHE 密文上执行金库决策。现有的 v1–v4 金库仍可正常使用。')}</p>
+          <p className="mt-3 max-w-[68ch] text-base leading-relaxed text-muted-foreground">{t('Instead of only hiding amounts, Mua v6 runs silent duress approvals, hidden voting weights, private funding proofs, spending limits and sealed counter-offers directly on Zama FHE ciphertexts while keeping every authorization post-quantum (ML-DSA-65). Existing v1–v5 vaults keep working as before.', 'Mua v6 yalnızca tutarları gizlemekle kalmaz; her onayı post-quantum (ML-DSA-65) tutarken sessiz baskı onayları, gizli oy ağırlıkları, özel fonlama kanıtları, harcama limitleri ve kapalı karşı teklifleri doğrudan Zama FHE şifreli verileri üzerinde çalıştırır. Mevcut v1–v5 kasalar çalışmaya devam eder.', 'Mua v6 不仅隐藏金额，还在保持所有授权为后量子（ML-DSA-65）的同时，直接在 Zama FHE 密文上执行静默胁迫批准、隐藏投票权重、私密资金证明、支出限额和密封还价。现有的 v1–v5 金库仍可正常使用。')}</p>
 
           <div className="mt-8 grid gap-6 lg:grid-cols-2">
             <article className="border-2 border-ink bg-rose/30 p-6" data-testid="card-mua-feature-limit">
