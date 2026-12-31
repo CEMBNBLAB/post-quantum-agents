@@ -9,6 +9,8 @@ import walletRegistryRouter from "./walletRegistry";
 import quotePairsRouter from "./quotePairs";
 import burnsRouter from "./burns";
 import developerV1Router from "./developerV1";
+import fastlaneRouter from "./fastlane";
+import fastlaneNymRouter from "./fastlane-nym";
 
 const router: IRouter = Router();
 
@@ -22,5 +24,7 @@ router.use(walletRegistryRouter);
 router.use(quotePairsRouter);
 router.use(burnsRouter);
 router.use(developerV1Router);
+router.use(fastlaneRouter);
+router.use(fastlaneNymRouter);
 
 export default router;

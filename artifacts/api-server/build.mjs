@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
 import esbuildPluginPino from "esbuild-plugin-pino";
-import { rm } from "node:fs/promises";
+import { cp, rm } from "node:fs/promises";
 
 // Plugins (e.g. 'esbuild-plugin-pino') may use `require` to resolve dependencies
 globalThis.require = createRequire(import.meta.url);
@@ -66,6 +66,8 @@ async function buildAll() {
       "@google-cloud/*",
       "@google/*",
       "googleapis",
+      // mix-fetch (Nym) loads its WASM worker relative to its own package directory.
+      "@nymproject/*",
       "firebase-admin",
       "@parcel/watcher",
       "@sentry/profiling-node",
@@ -118,6 +120,9 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
     `,
     },
   });
+
+  // Ship the recorded routing report and proof with the built API.
+  await cp(path.resolve(artifactDir, "nym-data"), path.resolve(distDir, "nym-data"), { recursive: true });
 }
 
 buildAll().catch((err) => {

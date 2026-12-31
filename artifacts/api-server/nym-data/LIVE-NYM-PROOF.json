@@ -1,0 +1,220 @@
+{
+  "generatedAtUtc": "2026-12-31T18:53:09.479Z",
+  "relayerAddress": "0x4b45Aa59959888Dddd02e91AcF336B3a946819Cc",
+  "nymSession": {
+    "bscSwapRun": {
+      "tunnelSetupMs": 3982,
+      "entryGateway": "4M6Q21MyEmXtGBh7sb1Hcq4EsPMB57gzfuLLDeobGLky (wss://nym-exit.ch-17.spectredao.net:9001/)",
+      "iprExitGateway": "GMdcteqAmGZ4hzQvMFqWSS3CHA1PWcbZ1cEtZdaG5GC6.A5dmWw9fcWimPzon3FCP2weeejLG7mfsw7WW1pdMETzd@HBohkix5rYibVko57QKKterx5DyFL7Nb5d9qnNMRcxky",
+      "clearnetIp": "104.28.212.149",
+      "mixnetIp": "185.254.197.157",
+      "bypassCheckPassed": true
+    },
+    "anchorRun": {
+      "tunnelSetupMs": 7143,
+      "clearnetIp": "104.28.244.148",
+      "mixnetIp": "104.36.229.164",
+      "bypassCheckPassed": true
+    }
+  },
+  "latencyComparison": [
+    {
+      "flow": "IP Echo (api.ipify.org)",
+      "clearnetAvgMs": 57,
+      "mixnetAvgMs": 676,
+      "overheadMs": 619
+    },
+    {
+      "flow": "BSC Testnet eth_blockNumber",
+      "clearnetAvgMs": 22,
+      "mixnetAvgMs": 8228,
+      "overheadMs": 8206
+    },
+    {
+      "flow": "BSC PancakeSwap V2 Quote (0.001 tBNB -> BUSD)",
+      "clearnetAvgMs": 8,
+      "mixnetAvgMs": 964,
+      "overheadMs": 956
+    },
+    {
+      "flow": "BSC PQFastLaneVault State Read (frozen())",
+      "clearnetAvgMs": 8,
+      "mixnetAvgMs": 686,
+      "overheadMs": 678
+    },
+    {
+      "flow": "opBNB Testnet eth_blockNumber",
+      "clearnetAvgMs": 45,
+      "mixnetAvgMs": 2995,
+      "overheadMs": 2950
+    }
+  ],
+  "bscTestnetSwap": {
+    "network": "BSC Testnet (chain 97)",
+    "pair": "0.001 tBNB -> BUSD",
+    "vaultAddress": "0x1f45FD21F92880DB0DE7f5664dDB97EB9C8F407F",
+    "routerAddress": "0xD99D1c33F9fC3444f8101754aBC46c52416550D1",
+    "pqSignatureScheme": "NIST FIPS 204 ML-DSA-65 (BEP-736 0x71 precompile, 3,309 bytes)",
+    "hybridTransportSuite": "X25519+ML-KEM-768+AES-256-GCM",
+    "txHash": "0x3a8c462848d7ed404898b2ecfd5688a967e58b57c3071543422cb2432a3fff3d",
+    "bscscanUrl": "https://testnet.bscscan.com/tx/0x3a8c462848d7ed404898b2ecfd5688a967e58b57c3071543422cb2432a3fff3d",
+    "blockNumber": 151734688,
+    "gasUsed": 530685,
+    "status": "0x1",
+    "sendLatencyOverNymMs": 2828,
+    "receiptId": "nym-d6df9bd0-aafa-458f-8d2c-0192a5df3667",
+    "receiptDigest": "0xfc319b8beade8d38757980263a3b6ba9266ba4b59770e043c948714438328cd9",
+    "receiptMlDsa65Verified": true
+  },
+  "opbnbL1ToL2Bridge": {
+    "network": "BSC Testnet -> opBNB Testnet (OptimismPortalProxy 0x4386C8ABf2009aC0c263462Da568DD9d46e52a31)",
+    "depositTxHash": "0x1e566212c41ae92b7ee6a0d1d4cda8786e2af82978d40fb685b934358c19f7ca",
+    "depositBscscanUrl": "https://testnet.bscscan.com/tx/0x1e566212c41ae92b7ee6a0d1d4cda8786e2af82978d40fb685b934358c19f7ca",
+    "opbnbBalanceVerifiedOverNymWei": "10000000000000000"
+  },
+  "receiptAnchor": {
+    "network": "BSC Testnet (chain 97)",
+    "chainId": 97,
+    "contractName": "PQReceiptAnchor",
+    "contractAddress": "0x8873113f77aa1630cabef55ceab492f693ef90c2",
+    "explorerContractUrl": "https://testnet.bscscan.com/address/0x8873113f77aa1630cabef55ceab492f693ef90c2",
+    "deployTxHash": "0xa05383f55c8eabea972b503a510cc31cc0253bf7c1f6a350a4b51e1cd3197c0d",
+    "deployExplorerUrl": "https://testnet.bscscan.com/tx/0xa05383f55c8eabea972b503a510cc31cc0253bf7c1f6a350a4b51e1cd3197c0d",
+    "deployBlockNumber": 151736089,
+    "deployLatencyOverNymMs": 3647,
+    "anchorTxHash": "0xdca16acf3193b369af4b69e089056be3ff34eb0e376ac176a0a87a01a3b0099a",
+    "anchorExplorerUrl": "https://testnet.bscscan.com/tx/0xdca16acf3193b369af4b69e089056be3ff34eb0e376ac176a0a87a01a3b0099a",
+    "anchorBlockNumber": 151736098,
+    "anchorGasUsed": 182109,
+    "anchorStatus": "0x1",
+    "anchorLatencyOverNymMs": 856,
+    "receiptIdHash": "0xd508ff802021fc3bdb6b7afcdcf43c936f900ec045a4f487e9a80db41f0ef339",
+    "mlDsa65PubKeyHash": "0xa48f9c815ac09e16865fe431227eb0ccc246fd3de20296868e9211d1681643c8",
+    "nymExitGatewayHash": "0xf3be967c1081f0e611c1914b1c8d009fc8f4dd5541869cdb36086e3c08b89f01",
+    "totalAnchoredVerifiedOverNym": 1,
+    "note": "opBNB Testnet L1->L2 deposit succeeded (0.01 tBNB verified over Nym at 0x2386f26fc10000 wei) and opBNB reads work over Nym, while public opBNB testnet write RPCs timed out during the run; PQReceiptAnchor was deployed and anchored on BSC Testnet over Nym instead."
+  },
+  "anchorRoutingAuditLog": [
+    {
+      "timestamp": "2026-12-31T18:51:22.217Z",
+      "flow": "flow-ip-echo",
+      "url": "https://api.ipify.org?format=json",
+      "transport": "mixnet",
+      "status": 200,
+      "latencyMs": 9998
+    },
+    {
+      "timestamp": "2026-12-31T18:51:28.361Z",
+      "flow": "flow-opbnb-read",
+      "url": "https://opbnb-testnet.publicnode.com",
+      "transport": "mixnet",
+      "status": 200,
+      "latencyMs": 6144
+    },
+    {
+      "timestamp": "2026-12-31T18:52:55.209Z",
+      "flow": "flow-bsc-submit",
+      "url": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+      "transport": "mixnet",
+      "status": 200,
+      "latencyMs": 15112
+    },
+    {
+      "timestamp": "2026-12-31T18:52:59.385Z",
+      "flow": "flow-bsc-submit",
+      "url": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+      "transport": "mixnet",
+      "status": 200,
+      "latencyMs": 19288
+    },
+    {
+      "timestamp": "2026-12-31T18:53:03.038Z",
+      "flow": "flow-bsc-submit",
+      "url": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+      "transport": "mixnet",
+      "status": 200,
+      "latencyMs": 3647
+    },
+    {
+      "timestamp": "2026-12-31T18:53:03.836Z",
+      "flow": "flow-bsc-submit",
+      "url": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+      "transport": "mixnet",
+      "status": 200,
+      "latencyMs": 797
+    },
+    {
+      "timestamp": "2026-12-31T18:53:06.745Z",
+      "flow": "flow-bsc-submit",
+      "url": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+      "transport": "mixnet",
+      "status": 200,
+      "latencyMs": 909
+    },
+    {
+      "timestamp": "2026-12-31T18:53:07.604Z",
+      "flow": "flow-bsc-submit",
+      "url": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+      "transport": "mixnet",
+      "status": 200,
+      "latencyMs": 856
+    },
+    {
+      "timestamp": "2026-12-31T18:53:08.489Z",
+      "flow": "flow-bsc-submit",
+      "url": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+      "transport": "mixnet",
+      "status": 200,
+      "latencyMs": 884
+    },
+    {
+      "timestamp": "2026-12-31T18:53:09.478Z",
+      "flow": "flow-bsc-read",
+      "url": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+      "transport": "mixnet",
+      "status": 200,
+      "latencyMs": 989
+    }
+  ],
+  "opbnbAnchor": {
+    "status": "not completed: opBNB testnet is not accepting transactions",
+    "network": "opBNB Testnet (chain 5611)",
+    "note": "Reads over Nym work (block number, balance). Every write attempt (eth_sendRawTransaction) failed: publicnode and publicnode-rpc returned 'request timed out' (-32002) after ~30 s, drpc returned 'Temporary internal error' (code 19), and the official opbnb-testnet-rpc.bnbchain.org fails the TLS handshake. Tried legacy and EIP-1559 transactions at gas prices 0, 0.001, 0.01 and 1 gwei, including plain transfers, both directly and through fresh Nym sessions. opBNB testnet blocks since 2026-12-28 contain only system transactions; the last user transactions found were on 2026-12-28 around 15:46 (UTC+3). The PQReceiptAnchor on BSC testnet stays as the working anchor.",
+    "attempts": [
+      "2026-12-31 earlier run: publicnode 'request timed out', drpc code 19, official RPC connect timeout",
+      "2026-12-31 ~21:57 UTC+3: direct writes via publicnode/drpc with gas price variants, all rejected or timed out",
+      "2026-12-31 ~22:20 UTC+3: repeated direct writes, same errors",
+      "2026-12-31 22:34 UTC+3: fresh Nym session, deploy over Nym via publicnode timed out and via drpc code 19"
+    ],
+    "lastUserTxSeenOnOpbnbTestnet": {
+      "txHash": "0xdced95bc5987c552ea62d29fb41b1a5acd5459854a30b8c27e904a46713941ca",
+      "block": 238610710,
+      "timeUtc": "2026-12-28T12:46:44Z"
+    }
+  },
+  "greenfieldReceipt": {
+    "network": "BNB Greenfield Testnet (chain 5600)",
+    "status": "sealed",
+    "bucketName": "pqa-fastlane-nym-receipts-v2",
+    "objectName": "receipts/nym-d6df9bd0-aafa-458f-8d2c-0192a5df3667.json",
+    "objectId": "2359027",
+    "objectUrl": "https://pqa-fastlane-nym-receipts-v2.gnfd-testnet-sp1.bnbchain.org/receipts/nym-d6df9bd0-aafa-458f-8d2c-0192a5df3667.json",
+    "downloadUrl": "https://gnfd-testnet-sp1.bnbchain.org/download/pqa-fastlane-nym-receipts-v2/receipts/nym-d6df9bd0-aafa-458f-8d2c-0192a5df3667.json",
+    "bucketUrl": "https://testnet.greenfieldscan.com/bucket/pqa-fastlane-nym-receipts-v2",
+    "storageProvider": "https://gnfd-testnet-sp1.bnbchain.org",
+    "payloadBytes": 3048,
+    "payloadSha256": "ba7c326a6a8dda63d70329d6e1793751df05e6b12ad4f3bcd1e0b8677b6396dc",
+    "downloadVerifiedSha256Match": true,
+    "createBucketTx": "41BC57E12557B4D7EED6CF2124625D62B716948FADA240F9BADECD830C55B5F1",
+    "createBucketExplorer": "https://testnet.greenfieldscan.com/tx/41BC57E12557B4D7EED6CF2124625D62B716948FADA240F9BADECD830C55B5F1",
+    "createObjectTx": "448A830A5539262581A9CA33261D7C3AAA52D84091231AF475EBA5CA38A33E79",
+    "createObjectExplorer": "https://testnet.greenfieldscan.com/tx/448A830A5539262581A9CA33261D7C3AAA52D84091231AF475EBA5CA38A33E79",
+    "bridgeFromBscTestnetTx": "0xfabbb387de8913eef304d9ace3cb277079ab789b8d8dcd5e3f938711607aad31",
+    "bridgeExplorer": "https://testnet.bscscan.com/tx/0xfabbb387de8913eef304d9ace3cb277079ab789b8d8dcd5e3f938711607aad31",
+    "note": "Uploaded directly from the server, not through Nym. A first bucket on another storage provider (omniatech) was created, but that provider refused the upload connection, so a second bucket on the official SP1 was used."
+  },
+  "serverSideCheck": {
+    "endpoint": "POST /api/fastlane/nym/check",
+    "note": "Server-side private RPC check added to the staging /fastlane page. Reads BSC testnet block number, PQFastLaneVault frozen() and opBNB testnet block number through Nym after the bypass check."
+  }
+}

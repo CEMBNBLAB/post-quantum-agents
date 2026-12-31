@@ -185,6 +185,9 @@ importers:
       '@noble/post-quantum':
         specifier: 0.8.1
         version: 0.8.1
+      '@nymproject/mix-fetch':
+        specifier: 3.1.2
+        version: 3.1.2
       '@workspace/api-zod':
         specifier: workspace:*
         version: link:../../lib/api-zod
@@ -1167,6 +1170,13 @@ packages:
   '@nodelib/fs.walk@1.2.8':
     resolution: {integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==}
     engines: {node: '>= 8'}
+
+  '@nymproject/mix-fetch@3.1.2':
+    resolution: {integrity: sha512-BRAU5woM/G4YcJ3jF252LPaYLpdxxZCb5B3909Lt4LwxmJp8b0rx6e1q6aljm9s+iNdlaLpZn+TKPGm0lOlmPA==}
+
+  '@nymproject/mix-tunnel@0.3.7':
+    resolution: {integrity: sha512-bbB7A5h8Ckl8QLDXBmIiTRvBCw+LjZiOUMd28ZIrk/iaSyzBvC0/6rHa8XGaP12IAfByn3rq+m4KmcoMbeQ7tw==}
+    engines: {node: '>=22'}
 
   '@orval/angular@8.51.0':
     resolution: {integrity: sha512-gS15KWdpa0G/c4Oc1yFLAPPujaLmf4rYOs4RJoz/2pyfsiWtuGDFVEOkv2Yr7EqEAordI/HSrIA+DAP+3ij4rA==}
@@ -2976,6 +2986,10 @@ packages:
   extend@3.0.2:
     resolution: {integrity: sha512-fjquC59cD7CyW6urNXK0FBufkZcoiGG80wTuPujX590cB5Ttln20E2UB4S/WARVqhXffZl2LNgS+gQdPIIim/g==}
 
+  fake-indexeddb@6.2.9:
+    resolution: {integrity: sha512-riYRHgdGy2MzV5yqahreP5RmPUFNSQqQvJo1NfJri+p3OjBE9x1wF4xx1Ibvr47AZEjHOsBUVSLl5ihaGkmEWg==}
+    engines: {node: '>=18'}
+
   fast-copy@4.3.4:
     resolution: {integrity: sha512-o+7Dj5GG97OeQdPAVAo9EQE3O8YmRqUjCg0iqk9P2xH3IXI7rQPRyanWdoqK1QIzGje1oKF+kQudEStF93atyw==}
 
@@ -4652,6 +4666,14 @@ snapshots:
     dependencies:
       '@nodelib/fs.scandir': 2.1.5
       fastq: 1.20.3
+
+  '@nymproject/mix-fetch@3.1.2':
+    dependencies:
+      '@nymproject/mix-tunnel': 0.3.7
+
+  '@nymproject/mix-tunnel@0.3.7':
+    dependencies:
+      fake-indexeddb: 6.2.9
 
   '@orval/angular@8.51.0':
     dependencies:
@@ -6413,6 +6435,8 @@ snapshots:
       - supports-color
 
   extend@3.0.2: {}
+
+  fake-indexeddb@6.2.9: {}
 
   fast-copy@4.3.4: {}
 

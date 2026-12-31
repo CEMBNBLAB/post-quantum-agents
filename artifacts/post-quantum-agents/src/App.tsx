@@ -26,6 +26,7 @@ const LaunchpadPage = lazy(() => import('@/pages/launchpad'));
 const LaunchPage = lazy(() => import('@/pages/launch'));
 const LaunchSandboxPage = lazy(() => import('@/pages/launch-sandbox'));
 const LaunchJudgesPage = lazy(() => import('@/pages/launch-judges'));
+const FastLanePage = lazy(() => import('@/pages/fastlane'));
 const SdkPage = lazy(() => import('@/pages/sdk'));
 const DevelopersPage = lazy(() => import('@/pages/developers'));
 const MuaPage = lazy(() => import('@/pages/mua'));
@@ -110,6 +111,9 @@ function App() {
                 </Route>
                 <Route path="/profile">
                   <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><ProfilePage /></Suspense>
+                </Route>
+                <Route path="/fastlane">
+                  <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><FastLanePage /></Suspense>
                 </Route>
                 <Route path="/burns">
                   <Suspense fallback={<p className="wrap py-20" role="status"><Loading /></p>}><BurnsPage /></Suspense>

@@ -13,6 +13,7 @@
   "dependencies": {
     "@google-cloud/storage": "^7.22.0",
     "@noble/post-quantum": "0.8.1",
+    "@nymproject/mix-fetch": "3.1.2",
     "@workspace/api-zod": "workspace:*",
     "@workspace/db": "workspace:*",
     "@workspace/hub-protocol": "workspace:*",

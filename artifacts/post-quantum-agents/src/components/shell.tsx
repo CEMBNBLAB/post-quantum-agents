@@ -152,6 +152,7 @@ function useNavigation() {
     { href: '/hub', label: t('Agent Directory', 'Ajan Dizini', '代理目录') },
     { href: '/developers', label: t('Agent Wallet API', 'Ajan Cüzdanı API’si', '代理钱包 API') },
   ];
+  const fastlane: NavLink = { href: '/fastlane', label: t('Fast Lane', 'Hızlı Şerit', '快速通道') };
   const launchpad: NavLink = { href: '/launchpad', label: 'Launchpad', also: ['/presale'] };
   const sealedLaunch: NavLink = { href: '/launch', label: t('Sealed Launch', 'Gizli Lansman', '隐私发射') };
   const nft: NavLink = { href: '/nft', label: t('NFTs', 'NFT’ler', 'NFT') };
@@ -162,13 +163,13 @@ function useNavigation() {
       { id: 'wallet', label: t('Wallet', 'Cüzdan', '钱包'), links: wallet },
       { id: 'agents', label: t('AI Agents', 'AI Ajanlar', 'AI 代理'), links: agents },
     ],
-    singles: [launchpad, sealedLaunch, nft, pqa],
+    singles: [fastlane, launchpad, sealedLaunch, nft, pqa],
     docs,
   };
 }
 
 const testName = (href: string) => href.slice(1);
-const topItem = 'inline-flex h-11 items-center gap-1 whitespace-nowrap px-1 text-sm font-bold transition-colors xl:px-2';
+const topItem = 'inline-flex h-11 items-center gap-1 whitespace-nowrap px-1 text-sm font-bold transition-colors xl:px-1.5';
 
 export function Shell({ children }: { children: ReactNode }) {
   const { t } = useLang();
@@ -209,7 +210,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="wrap flex h-[4.5rem] items-center gap-1 max-sm:px-3 min-[400px]:gap-1.5 sm:gap-3 lg:gap-1.5 xl:gap-3">
           <Link href="/" className="display flex shrink-0 items-center gap-1 whitespace-nowrap text-[0.72rem] min-[360px]:text-[0.8rem] min-[400px]:gap-1.5 sm:gap-3 sm:text-lg lg:text-base" data-testid="link-home">
             <Mark className="size-6 shrink-0 min-[360px]:size-7 sm:size-9" />
-            <span className="leading-none">
+            <span className="leading-none lg:max-xl:sr-only">
               Post-Quantum
               <br />
               Agents
@@ -295,7 +296,7 @@ function Footer() {
       <Link href={l.href} className={link} data-testid={`link-footer-${testName(l.href)}`}>{l.label}</Link>
     </li>
   );
-  const product: NavLink[] = [...wallet, { href: '/agent', label: t('AI Agents', 'AI Ajanlar', 'AI 代理') }, agents[1]!, singles[0]!, singles[1]!, singles[2]!];
+  const product: NavLink[] = [...wallet, { href: '/agent', label: t('AI Agents', 'AI Ajanlar', 'AI 代理') }, agents[1]!, ...singles];
   const learn: NavLink[] = [
     { href: docs.href, label: t('Docs Hub', 'Doküman Merkezi', '文档中心') },
     { href: '/how', label: t('How it works', 'Nasıl çalışır', '运作方式') },
