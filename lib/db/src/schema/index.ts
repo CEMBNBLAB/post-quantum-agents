@@ -23,3 +23,4 @@ export * from "./registry";
 export * from "./launchpad";
 export * from "./walletAdopters";
 export * from "./developerApi";
+export * from "./orbit";

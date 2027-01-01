@@ -156,14 +156,16 @@ function useNavigation() {
   const launchpad: NavLink = { href: '/launchpad', label: 'Launchpad', also: ['/presale'] };
   const sealedLaunch: NavLink = { href: '/launch', label: t('Sealed Launch', 'Gizli Lansman', '隐私发射') };
   const nft: NavLink = { href: '/nft', label: t('NFTs', 'NFT’ler', 'NFT') };
+  const orbit: NavLink = { href: '/orbit', label: t('PQ Orbit', 'PQ Yörünge', 'PQ 轨道') };
   const pqa: NavLink = { href: '/burns', label: '$PQA' };
   const docs: NavLink = { href: '/docs', label: t('Docs', 'Dokümanlar', '文档'), also: ['/how', '/sdk', '/chains', '/verify', '/lab'] };
   return {
     groups: [
       { id: 'wallet', label: t('Wallet', 'Cüzdan', '钱包'), links: wallet },
       { id: 'agents', label: t('AI Agents', 'AI Ajanlar', 'AI 代理'), links: agents },
+      { id: 'launch', label: t('Launch', 'Lansman', '发射'), links: [launchpad, sealedLaunch] },
     ],
-    singles: [fastlane, launchpad, sealedLaunch, nft, pqa],
+    singles: [fastlane, orbit, nft, pqa],
     docs,
   };
 }
@@ -296,7 +298,7 @@ function Footer() {
       <Link href={l.href} className={link} data-testid={`link-footer-${testName(l.href)}`}>{l.label}</Link>
     </li>
   );
-  const product: NavLink[] = [...wallet, { href: '/agent', label: t('AI Agents', 'AI Ajanlar', 'AI 代理') }, agents[1]!, ...singles];
+  const product: NavLink[] = [...wallet, { href: '/agent', label: t('AI Agents', 'AI Ajanlar', 'AI 代理') }, agents[1]!, ...singles, ...groups.slice(2).flatMap((g) => g.links)];
   const learn: NavLink[] = [
     { href: docs.href, label: t('Docs Hub', 'Doküman Merkezi', '文档中心') },
     { href: '/how', label: t('How it works', 'Nasıl çalışır', '运作方式') },

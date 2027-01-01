@@ -1,3 +1,4 @@
+import { orbitStore } from "./routes/orbit";
 import app from "./app";
 import { logger } from "./lib/logger";
 
@@ -22,4 +23,5 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  orbitStore.start();
 });

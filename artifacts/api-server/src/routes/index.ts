@@ -11,6 +11,7 @@ import burnsRouter from "./burns";
 import developerV1Router from "./developerV1";
 import fastlaneRouter from "./fastlane";
 import fastlaneNymRouter from "./fastlane-nym";
+import orbitRouter from "./orbit";
 
 const router: IRouter = Router();
 
@@ -26,5 +27,6 @@ router.use(burnsRouter);
 router.use(developerV1Router);
 router.use(fastlaneRouter);
 router.use(fastlaneNymRouter);
+router.use(orbitRouter);
 
 export default router;
